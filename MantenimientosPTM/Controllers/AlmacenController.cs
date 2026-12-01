@@ -967,56 +967,20 @@ namespace MantenimientosPTM.Controllers
                     jsonResponse.Message = "No es posible actualizar la solicitud de refacción: " + resultHana.JsonResult;
                     return Json(jsonResponse, JsonRequestBehavior.AllowGet);
                 }
-                //Solo si ya estan eliminadas todas las refacciones de la solicitud
+                // El SP SpPdxMTTOActualizarSolicitudRefaccion ya regresa la OT a Liberado (2)
+                // cuando ya no quedan refacciones que la bloqueen (ESTATUS_OT = "LIBERADA"),
+                // por lo que no hay que volver a actualizar el mantenimiento aqui: ese segundo
+                // update era redundante y en MC fallaba porque SpPdxMTTOActualizaMC solo recibe
+                // (P_ID_MANTENIMIENTO, P_ESTATUS, P_USUARIO_ACTUALIZA) y aqui solo se tiene el
+                // numero de orden. Solo se notifica a los demas roles por SignalR.
                 JArray EstatusRefaccion = JArray.Parse(resultHana.JsonResult);
 
-                if (EstatusRefaccion[0]["ESTATUS_OT"].ToString() == "COMPLETADA")
+                if (EstatusRefaccion[0]["ESTATUS_OT"].ToString() == "LIBERADA")
                 {
-                    var parametrosFinOT = new
-                    {
-                        ID_MANTENIMIENTO = (int?)null,
-                        ORDENTRABAJO = RequestData.OrdenTrabajo,
-                        ESTATUS = 2,
-                        USUARIOACTUALIZA = RequestData.UsuarioAtiende
-                    };
-
-                    switch (RequestData.OrdenTrabajo)
-                    {
-                        case string ot when ot.Contains("MP"):
-                            var OTMPparameters = Logic.GlobalCommands.ConvertToHanaParameters(parametrosFinOT, true, null);
-                            var ActualizaOTMP = Logic.GlobalCommands.ExecuteProcedureHanaAuto(LogicMP.AD.GCActualizaMP, OTMPparameters);
-
-                            if (ActualizaOTMP.JsonResult.Contains("ERROR") || ActualizaOTMP.JsonResult.Contains("Error"))
-                            {
-                                jsonResponse.Status = "ERROR";
-                                jsonResponse.Message = "No es posible actualizar la solicitud de refacción: " + ActualizaOTMP.JsonResult;
-                                return Json(jsonResponse, JsonRequestBehavior.AllowGet);
-                            }
-
-                            //NOTIFICAR EN LA WEB SOBRE ACTUALIZACIONES (SIGNAL R)
-                            string rolQueCambioMP = Request.Headers["X-Rol-Usuario"] ?? "Desconocido";
-                            var contextMP = GlobalHost.ConnectionManager.GetHubContext<MantenimientoHub>();
-                            contextMP.Clients.All.actualizarTablaMantenimientosPreventivos(rolQueCambioMP);
-                            break;
-
-                        case string ot when ot.Contains("MC"):
-                            var OTMCparameters = Logic.GlobalCommands.ConvertToHanaParameters(parametrosFinOT, true, null);
-                            var ActualizaOTMC = Logic.GlobalCommands.ExecuteProcedureHanaAuto(LogicMC.AD.GCActualizaMC, OTMCparameters);
-
-                            if (ActualizaOTMC.JsonResult.Contains("ERROR") || ActualizaOTMC.JsonResult.Contains("Error"))
-                            {
-                                jsonResponse.Status = "ERROR";
-                                jsonResponse.Message = "No es posible actualizar la solicitud de refacción: " + ActualizaOTMC.JsonResult;
-                                return Json(jsonResponse, JsonRequestBehavior.AllowGet);
-                            }
-
-                            //NOTIFICAR EN LA WEB SOBRE ACTUALIZACIONES (SIGNAL R)
-                            string rolQueCambioMC = Request.Headers["X-Rol-Usuario"] ?? "Desconocido";
-                            var contextMC = GlobalHost.ConnectionManager.GetHubContext<MantenimientoHub>();
-                            contextMC.Clients.All.actualizarTablaMantenimientosCorrectivos(rolQueCambioMC);
-                            break;
-                    }
-
+                    string rolQueCambio = Request.Headers["X-Rol-Usuario"] ?? "Desconocido";
+                    var contextRefaccion = GlobalHost.ConnectionManager.GetHubContext<MantenimientoHub>();
+                    contextRefaccion.Clients.All.actualizarTablaMantenimientosCorrectivos(rolQueCambio);
+                    contextRefaccion.Clients.All.actualizarTablaMantenimientosPreventivos(rolQueCambio);
                 }
 
                 jsonResponse.Status = "SI";

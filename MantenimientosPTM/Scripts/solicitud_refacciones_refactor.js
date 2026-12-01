@@ -131,13 +131,19 @@ class SolicitudRefaccionesApp {
             $("#solicitarRefAlmModal").modal("show");
         });
 
-        // ✅ Botón de cambiar refacción (CORREGIDO - sin window.window)
-        $(document).on('click', '.btn-del-ref', (e) => {
+        // ✅ Botón para marcar una refacción como NO SURTIDA (almacén)
+        $(document).on('click', '.btn-no-surtir', (e) => {
             e.preventDefault();
             self.solicitudManager.IdSolicitudR = $(e.currentTarget).data('idsolicitud');
             self.solicitudManager.OrdenTrabajo = $(e.currentTarget).data('ordentrabajo');
             self.solicitudManager.Refaccion = $(e.currentTarget).data('nombrearticulo');
-            self.solicitudManager.eliminarRefaccionOT();
+            self.solicitudManager.marcarNoSurtido();
+        });
+
+        // ✅ Botón para marcar VARIAS refacciones como NO SURTIDAS (seleccionadas)
+        $(document).on('click', '#btnNoSurtirSeleccionadas', (e) => {
+            e.preventDefault();
+            self.solicitudManager.marcarNoSurtidoSeleccionadas();
         });
 
         // Entrada de mercancía
@@ -1494,34 +1500,123 @@ class SolicitudManager {
         this._postActualizarRefaccionOT(refaccionData, $btn, 'Refacción reemplazada correctamente');
     }
 
-    // MÉTODO PARA ELIMINAR REFACCIÓN (CORREGIDO)
     // ========================================
+    // Confirmación propia para "No surtir" (sin ícono/leyenda de eliminar)
+    // ========================================
+    _confirmarNoSurtir({ titulo, mensaje, onConfirm }) {
+        $('#noSurtirTitulo').text(titulo);
+        $('#noSurtirMensaje').html(mensaje);
 
-    eliminarRefaccionOT() {
-        ConfirmManager.mostrar({
-            titulo: `¿Eliminar Refacción de la OT #${this.OrdenTrabajo}?`,
+        $('#btnConfirmarNoSurtir').off('click').on('click', () => {
+            $('#modalConfirmarNoSurtir').modal('hide');
+            onConfirm();
+        });
+
+        $('#modalConfirmarNoSurtir').modal('show');
+    }
+
+    // ========================================
+    // MÉTODO PARA MARCAR UNA REFACCIÓN COMO NO SURTIDA
+    // (la solicitud se conserva para reportes; libera la OT si ya no quedan pendientes)
+    // ========================================
+    marcarNoSurtido() {
+        this._confirmarNoSurtir({
+            titulo: `¿Marcar refacción como no surtida? (OT #${this.OrdenTrabajo})`,
             mensaje: `
             <div style="text-align:left; font-size:0.9rem; line-height:2;">
                 <div><i class="bi bi-tools me-2 text-primary"></i><strong>Refacción:</strong> ${this.Refaccion}</div>
                 <hr style="margin:8px 0;">
-                <span class="text-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>Esta acción no se puede deshacer.</span>
+                <span class="text-warning"><i class="bi bi-exclamation-triangle-fill me-1"></i>La solicitud se conserva en el historial. Si ya no quedan refacciones pendientes, la OT se libera.</span>
             </div>`,
             onConfirm: () => {
                 GlobalUtil.mostrarLoader(true);
 
                 const refaccionData = {
                     ID_SOLICITUD: this.IdSolicitudR,
-                    REFACCIONSOLICITADA: null,
-                    CANTIDAD: null,
-                    ESTATUS: 'ELIMINADA',
+                    ESTATUS: 'NO SURTIDO',
                     ORDENTRABAJO: this.OrdenTrabajo,
                     USUARIOATIENDE: this.datos_usuario[0].EMAIL
                 };
 
                 const $btn = $("#btnCargarRefacciones");
+                this._postActualizarRefaccionOT(refaccionData, $btn, 'Refacción marcada como no surtida');
+            }
+        });
+    }
 
-                // Reutilizar la lógica común
-                this._postActualizarRefaccionOT(refaccionData, $btn, 'Refacción eliminada correctamente');
+    // ========================================
+    // MÉTODO PARA MARCAR VARIAS REFACCIONES COMO NO SURTIDAS
+    // (solo las seleccionadas de la OT que se está surtiendo)
+    // ========================================
+    marcarNoSurtidoSeleccionadas() {
+        const checks = $('#bodyArticulosSalida .chk-articuloSalida:checked:not(:disabled)');
+        if (checks.length === 0) {
+            AlertManager.mostrar('Selecciona al menos una refacción pendiente de surtir.', 'warning');
+            return;
+        }
+
+        const solicitudes = [];
+        checks.each(function () {
+            solicitudes.push({
+                idSolicitud: $(this).data('idsolicitud'),
+                ordenTrabajo: $(this).data('ordentrabajo')
+            });
+        });
+
+        this._confirmarNoSurtir({
+            titulo: `¿Marcar ${solicitudes.length} refacción(es) como no surtidas?`,
+            mensaje: `
+            <div style="text-align:left; font-size:0.9rem; line-height:2;">
+                <div><i class="bi bi-tools me-2 text-primary"></i><strong>Refacciones seleccionadas:</strong> ${solicitudes.length}</div>
+                <hr style="margin:8px 0;">
+                <span class="text-warning"><i class="bi bi-exclamation-triangle-fill me-1"></i>Las solicitudes se conservan en el historial. Si ya no quedan refacciones pendientes, la OT se libera.</span>
+            </div>`,
+            onConfirm: async () => {
+                GlobalUtil.mostrarLoader(true);
+                const $btn = $('#btnNoSurtirSeleccionadas');
+                if ($btn.length) { $btn.prop('disabled', true); }
+
+                const tipoUsuario = this.datos_usuario[0].TIPOUSUARIO;
+                const usuario = this.datos_usuario[0].EMAIL;
+                let errores = 0;
+
+                for (const sol of solicitudes) {
+                    try {
+                        const response = await $.ajax({
+                            url: `/${this.URLBase}/ActualizarRefaccionOT`,
+                            type: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-Rol-Usuario': tipoUsuario
+                            },
+                            contentType: 'application/json; charset=utf-8',
+                            data: JSON.stringify({
+                                ID_SOLICITUD: sol.idSolicitud,
+                                ESTATUS: 'NO SURTIDO',
+                                ORDENTRABAJO: sol.ordenTrabajo,
+                                USUARIOATIENDE: usuario
+                            }),
+                            dataType: 'json'
+                        });
+                        if (response.Status !== 'SI') { errores++; }
+                    } catch (e) {
+                        errores++;
+                    }
+                }
+
+                if ($.fn.DataTable.isDataTable('#tablaSolicitudesRefacciones')) {
+                    $('#tablaSolicitudesRefacciones').DataTable().ajax.reload(null, false);
+                }
+
+                if (errores === 0) {
+                    AlertManager.mostrar('Refacciones marcadas como no surtidas', 'success');
+                } else {
+                    AlertManager.mostrar(`Se marcaron ${solicitudes.length - errores} de ${solicitudes.length}. Revisa las que fallaron.`, 'warning');
+                }
+
+                GlobalUtil.mostrarLoader(false);
+                if ($btn.length) { $btn.prop('disabled', false); }
+                $('#salidaMercancia').modal('hide');
             }
         });
     }
@@ -1669,7 +1764,7 @@ class SolicitudManager {
             const pendiente = cantidadOriginal - CantidadConsumidaTotal;
 
             const estatusOriginal = (art.ESTATUS || '').trim();
-            const esCanceladaCheck = estatusOriginal === 'Cerrada' || estatusOriginal === 'ELIMINADA' || estatusOriginal === 'Cancelada';
+            const esCanceladaCheck = estatusOriginal === 'Cerrada' || estatusOriginal === 'ELIMINADA' || estatusOriginal === 'Cancelada' || estatusOriginal === 'NO SURTIDO';
 
             return pendiente > 0 && !esCanceladaCheck;
         });
@@ -1721,7 +1816,7 @@ class SolicitudManager {
 
             // ✅ NUEVO: Verificar si la solicitud fue Cerrada/Eliminada (cancelada) - no debe ser editable
             const estatusOriginal = (art.ESTATUS || '').trim();
-            const esCancelada = estatusOriginal === 'Cerrada' || estatusOriginal === 'ELIMINADA' || estatusOriginal === 'Cancelada';
+            const esCancelada = estatusOriginal === 'Cerrada' || estatusOriginal === 'ELIMINADA' || estatusOriginal === 'Cancelada' || estatusOriginal === 'NO SURTIDO';
 
             // 🆕 Incorporar devolución total al flag noEditable
             const noEditable = completamenteSurtido || esCancelada || tienDevolucionTotal;
@@ -1742,7 +1837,7 @@ class SolicitudManager {
             let estatusClass;
 
             if (esCancelada) {
-                estatusText = art.ESTATUS;
+                estatusText = (estatusOriginal === 'NO SURTIDO') ? 'No surtido' : art.ESTATUS;
                 estatusClass = 'badge-cancelada';
             } else if (tienDevolucionTotal) {
                 estatusText = 'Devuelto';
@@ -1775,14 +1870,14 @@ class SolicitudManager {
             if (noEditable) {
                 // Completamente surtido o cancelado: ambos deshabilitados
                 botonesAccion = `
-            <button class="btn btn-sm btn-ptm-edit btn-del-ref disabled">
-                <i class="bi bi-x-circle fs-6"></i>
+            <button class="btn btn-sm btn-ptm-edit btn-no-surtir disabled" title="No surtir (no disponible)">
+                <i class="bi bi-slash-circle fs-6"></i>
             </button>
             <button class="btn btn-sm btn-ptm-edit btn-change-ref disabled">
                 <i class="bi bi-arrow-repeat fs-6"></i>
             </button>`;
             } else {
-                // Editable: btn-del siempre activo, btn-change solo si NO se ha surtido nada aún
+                // Editable: btn-no-surtir siempre activo, btn-change solo si NO se ha surtido nada aún
                 const changeBtnHtml = yaSeInicioSurtido
                     ? `<button class="btn btn-sm btn-ptm-edit btn-change-ref disabled"
                            data-bs-toggle="tooltip"
@@ -1800,14 +1895,14 @@ class SolicitudManager {
                    </button>`;
 
                 botonesAccion = `
-            <button class="btn btn-sm btn-ptm-edit btn-del-ref"
+            <button class="btn btn-sm btn-ptm-edit btn-no-surtir"
                     data-idsolicitud="${art.ID_SOLICITUD}"
                     data-codigo="${refaccionSolicitada}"
                     data-nombrearticulo="${art.NOMBRE_ARTICULO}"
                     data-ordentrabajo="${art.ORDEN_TRABAJO}"
                     data-bs-toggle="tooltip"
-                    title="❌ Eliminar refacción">
-                <i class="bi bi-x-circle fs-6"></i>
+                    title="Marcar como no surtida (no se surtirá)">
+                <i class="bi bi-slash-circle fs-6"></i>
             </button>
             ${changeBtnHtml}`;
             }

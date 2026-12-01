@@ -2636,3 +2636,48 @@ Dos criterios distintos:
 
 
 
+
+---
+
+## 51. Sesion 01/12/2026 - Refacciones: "No surtir" en lugar de "Eliminar"
+
+### A. Requerimiento
+
+En **Almacen -> Solicitud de Refacciones** una refaccion pendiente se marcaba eliminando la solicitud (`ELIMINADA`), lo que borraba el rastro para reportes. Se pidio cambiarlo por **"No surtir"**: la solicitud se conserva con estatus `NO SURTIDO`, deja de bloquear la OT y esta queda en **Liberado (2)**. Debe existir accion por fila y **masiva**, con confirmacion (sin campo de motivo), visible solo para almacen y administrador de mantenimiento, permitida **con surtido parcial** y deshabilitada cuando la refaccion ya esta completamente surtida/devuelta/cancelada.
+
+### B. Cambios aplicados
+
+- **BD (5 SP, solo `ALTER PROCEDURE`):** `NO SURTIDO` se agrego a las listas de estatus que no bloquean en `SpPdxMTTOGetBalanceOT`, `SpPdxMTTOActualizarSolicitudRefaccion`, `SpPdxMTTOUpdateEstatusSolicitud`, `SpPdxMTTOActualizaMC` y `SpPdxMTTOActualizaMP`. `ELIMINADA` se conserva.
+- **SP de la solicitud:** `SpPdxMTTOActualizarSolicitudRefaccion` ya liberaba la OT (`ESTATUS = 2` desde 3) cuando `V_BLOQUEAN = 0`; ahora devuelve `ESTATUS_OT = 'LIBERADA'` (antes `'COMPLETADA'`) y `'PENDIENTE'` si aun bloquea.
+- **JS `solicitud_refacciones_refactor.js`:** se elimino `.btn-del-ref`; se agrego `.btn-no-surtir` por fila, boton **"No surtir seleccionadas"** en el modal de salida y modal de confirmacion propio (`#modalConfirmarNoSurtir`, icono de prohibido, sin leyenda de eliminar). `esCancelada`/`esCanceladaCheck` incluyen `NO SURTIDO` y el estatus se muestra como **"No surtido"**.
+- **Vista `SolicitudRefacciones.cshtml`:** boton masivo y modal de confirmacion.
+- **JS de correctivos y preventivos:** badge **"No surtido por almacén"** en el modal "Refacciones de la Orden de Trabajo".
+- **Controller `AlmacenController.ActualizarRefaccionOT`:** se quito la segunda actualizacion de la OT (redundante). Ese bloque llamaba `SpPdxMTTOActualizaMC` con 4 parametros cuando el SP recibe 3 (`P_ID_MANTENIMIENTO`, `P_ESTATUS`, `P_USUARIO_ACTUALIZA`), y fallaba con `wrong number or types of parameters: too many arguments`; el SP de la solicitud ya deja la OT en 2. Se conserva el aviso SignalR a los demas roles. **Requiere publicar el DLL** (el JS/vista no bastan para ese arreglo).
+
+### C. Diagnostico del error "too many arguments"
+
+El primer guardado si grababa (la solicitud 133 de `OTMC-010` quedo `NO SURTIDO` y la OT paso a 2), pero la respuesta era ERROR porque despues fallaba la actualizacion redundante de la OT. Se confirmo en el portal: `OTMC-010` = Liberado. La firma de `SpPdxMTTOActualizarSolicitudRefaccion` siempre estuvo bien (6 enviados por el controller + `P_ACEPTADAMANTENIMIENTO` con DEFAULT); no hubo que recrear el SP (`20261201_FIX_CREATE_...` se elimino).
+
+### D. Validacion funcional en TEST (`:8081`)
+
+Se generaron refacciones reales con el tecnico `p1tecmantto1@ptm.com` sobre `OTMC-008` (la OT pasa a **3 - En espera de refaccion**).
+
+| Caso | Resultado |
+|---|---|
+| Individual "No surtir" (1 de 3) | `Status: SI`; `ESTATUS_OT = PENDIENTE`; la OT sigue en **3**. Fila muestra "No surtido". |
+| Masivo (2 restantes) | 2 POST `SI`; el segundo devuelve `LIBERADA` y `OT_LIBERADA = 1`; la OT pasa a **2 Liberado**. |
+| Solicitud ya resuelta | Boton "No surtir" y checkbox **deshabilitados** (`OTMC-010`: 1 no surtida + 1 devuelta). |
+| Badge en el modal de la OT | Las 3 refacciones muestran **"No surtido por almacén"** y sin acciones. |
+| "Eliminar refaccion" | Ya no existe (`0` botones `.btn-del-ref`). |
+| Cuarto caso (cantidad 2) | Se marco no surtida y la OT volvio a **2 Liberado** (`ESTATUS_OT = LIBERADA`). |
+| Surtido parcial | Salida real de **1 de 2** piezas (`DocEntry 131315`); la fila queda "Atendida Parcialmente" con **"No surtir" habilitado**; al marcarla la OT regresa a **2 Liberado**. |
+
+- **Surtido parcial: VALIDADO.** Primer intento bloqueado por ambiente: `-10 / Actualice el tipo de cambio 'USD'` (corregido por el usuario) y luego `-4013 / Periodo de contabilizacion bloqueado` para el 01/12/2026 (el vale usa `DateTime.Now` como `DocDate`, no la fecha del modal; `LogicaAlmacen.cs` ~linea 434). Al abrirse el periodo de diciembre en SAP TEST se genero la salida real de **1 de 2** piezas (`DocEntry 131315`, `DocNum 10237002`): la fila paso a **"Atendida Parcialmente"** con badge `1 pendiente` y el boton **"No surtir" siguio habilitado**; al marcarlo la respuesta fue `ESTATUS_OT = LIBERADA` y `OTMC-008` regreso a **2 Liberado**, conservando el `1` surtido en el historial.
+- **Observacion (no es defecto):** la columna "Atendidas" del listado cuenta surtidas/devueltas, no las `NO SURTIDO`, por lo que una OT 100% no surtida muestra `N solicitudes / 0 atendidas` con el badge `NO SURTIDO`.
+
+### E. Estado y pendientes
+
+- **TEST:** SQL aplicado por el usuario; JS + vista publicados. Validado en portal.
+- **PTM:** script listo en `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261201_REFACCIONES_NO_SURTIDO_PTM_2022_FINAL.sql`, **sin aplicar** (produccion, solo consulta). Al publicar: 3 JS + vista + DLL (el controller tambien aplica a produccion).
+- **Bandejas:** `SCRIPTJS_MIGRACION_RAPIDA/{TEST_JUNIO_2026,PTM_2022_FINAL}` con los 3 JS y `VIEWS_MIGRACION_RAPIDA/{...}` con `SolicitudRefacciones.cshtml`.
+- **Sin push** hasta que el usuario lo autorice.

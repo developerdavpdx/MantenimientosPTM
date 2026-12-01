@@ -477,6 +477,9 @@ class MantenimientosCorrectivosApp {
                             } else if (item.ESTATUS === 'ELIMINADA') {
                                 classBadge = 'bg-danger text-white';
                                 textoEstatus = 'Eliminada por almacén';
+                            } else if (item.ESTATUS === 'NO SURTIDO') {
+                                classBadge = 'bg-danger text-white';
+                                textoEstatus = 'No surtido por almacén';
                             }
 
                             // 🔥 Celda de cantidades surtidas/devueltas/consumidas
