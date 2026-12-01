@@ -1,0 +1,37 @@
+Cómo leer el Cumplimiento de Preventivos (listado vs. métricas)
+=================================================================
+
+El listado de Preventivos muestra cada orden en el mes en que SE VA A EJECUTAR:
+  - en su periodo normal, o
+  - en la fecha real si se reprogramó.
+
+El indicador de Cumplimiento PM mide las órdenes del PERIODO al que pertenecían,
+es decir, el mes en que LES TOCABA, aunque después se hayan reprogramado.
+La reprogramación mueve la fecha de ejecución, no el periodo.
+
+Ejemplo (planta 2, rango 01/11 al 30/12):
+  - El listado muestra 42 órdenes: 32 de noviembre y 10 de octubre que se
+    reprogramaron a noviembre/diciembre.
+  - La métrica muestra 32 de 32 (100%), porque las 10 de octubre se cuentan en
+    OCTUBRE, que es su periodo.
+  - Si se consulta el rango 01/10 al 30/12, el listado y la métrica coinciden:
+    42 de 42.
+  - En el año completo: 44 de 45 (97.78%); la única abierta es OTMP-168
+    (periodo enero, sin firmas).
+
+Regla práctica:
+  Para comparar el listado contra la métrica, el rango debe incluir el mes en
+  que LES TOCABA a las órdenes reprogramadas. No es un error: son dos preguntas
+  distintas (cuándo se hace vs. a qué periodo le tocaba).
+
+Aviso "Atrasada":
+  Una OT generada después de que terminó su periodo y SIN reprogramar se marca
+  con el badge "Atrasada" en el listado. Es derivado: desaparece si se
+  reprograma, y la métrica la cuenta en el mes de su periodo.
+
+---
+Versión corta (WhatsApp):
+El listado muestra la orden en el mes en que se va a hacer; el cumplimiento la
+cuenta en el mes que le tocaba, aunque se reprograme. Por eso en nov-dic el
+listado trae 42 (32 de noviembre + 10 de octubre reprogramadas) y la métrica
+32/32: esas 10 son de octubre. Si consultas oct-dic, cuadra 42/42. No es un error.
