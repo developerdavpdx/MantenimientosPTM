@@ -303,10 +303,19 @@ Motivo: contienen versiones anteriores del SP de rango. La versi√≥n vigente est√
 - **Hallazgo aparte:** `OTMC-079` tiene inicio 17:27 y fin 09:45 (ventana invertida, ajena al backfill; la puede corregir el administrador con "Guardar").
 - **TEST:** script listo en `APLICADOS/TEST_JUNIO_2026/PRODUCCION/CORRECTIVOS/20261127_CORRECTIVOS_BACKFILL_HORA_INICIO_TEST_JUNIO_2026.sql` (pendiente de ejecutar; ahi esta al menos `OTMC-011`).
 
+## 2026-12-01 - Cumplimiento PM por periodo y aviso de OT atrasada
+
+- **Reporte:** en planta 2 el listado de Preventivos de noviembre mostraba todas las OT cerradas, pero las metricas decian que faltaban 4. Caso concreto: `OTMP-168` (periodo enero 2026, abierta el 11/11/2026, sin reprogramar) no aparecia en noviembre porque el listado la posiciona por su periodo; la metrica si la contaba en noviembre porque filtraba por `HORA_APERTURA`.
+- **Metrica (4 SP, TEST y PTM):** en `CUMPLIMIENTO_PM_FILTRADO` ahora se filtra por `MP."FECHA_INICIO_PERIODO"` en lugar de `MP."HORA_APERTURA"`. Las OT reprogramadas cuentan en su **periodo original**. Scripts `APLICADOS/{TEST_JUNIO_2026,PTM_2022_FINAL}/METRICAS/20261201_METRICAS_CUMPLIMIENTO_PM_POR_PERIODO_*.sql` (solo `ALTER PROCEDURE`), aplicados por el usuario el 2026-12-01.
+- **Aviso en el listado (JS):** badge **"Atrasada"** en la columna Fecha Referencia cuando la OT no tiene fechas reales y su apertura es posterior al fin de su periodo, con tooltip "OT generada el 11/11/2026 para el periodo de enero 2026, sin reprogramar". Derivado: no toca la generacion ni la BD y desaparece al reprogramar.
+- **Validacion en produccion (`:8083`, solo lectura):** P2 noviembre **32/32 = 100%** (con el criterio anterior 43/45); P2 enero **0/1** (`OTMP-168`); en el listado `OTMP-168` muestra el badge y su tooltip. P1 noviembre 47/101 (46.53%); la diferencia con el listado (114 con OT) son 13 OT reprogramadas de octubre con fechas reales en noviembre, que por decision cuentan en su periodo original.
+- **Efecto:** los numeros historicos del cumplimiento cambian (ahora por periodo, no por apertura).
+
 ## Pendientes SQL
 
 - **PTM_2022_FINAL: al dia.** Los 5 scripts del 2026-11-25 se aplicaron y movieron a `APLICADOS/PTM_2022_FINAL/{METRICAS,PRODUCCION}/`.
 - **TEST_JUNIO_2026: al dia.** Los 4 scripts del 2026-11-25 se aplicaron el 2026-11-26 y quedaron en `APLICADOS/TEST_JUNIO_2026/{METRICAS,PRODUCCION}/`.
+- **Metricas por periodo 2026-12-01: aplicado en TEST y PTM** (`APLICADOS/{TEST_JUNIO_2026,PTM_2022_FINAL}/METRICAS/20261201_METRICAS_CUMPLIMIENTO_PM_POR_PERIODO_*.sql`).
 - **Pendiente solo DBADMIN** (bloqueado por el trial de HANA Cloud offline): filtro de linea normalizado de Metricas y normalizacion de lineas de las bitacoras, en `PENDIENTES/DBADMIN/{METRICAS,PRODUCCION}/`.
 - **Correctivos 2026-11-27:** backfill de `HORA_INICIO` aplicado en PTM (44 filas + `OTMC-074`). **Sin pendientes en PTM**; el script de TEST esta listo en `APLICADOS/TEST_JUNIO_2026/PRODUCCION/CORRECTIVOS/` (no ejecutado; solo TEST, no critico).
 - **DBADMIN: no aplicado.** El trial de HANA Cloud quedo offline y el schema de desarrollo dejo de usarse; los 4 scripts del 25/11 se conservaron en `OBSOLETO/DBADMIN_NO_APLICADO_20261127/` (con README). No afecta a TEST ni a produccion.

@@ -1950,7 +1950,8 @@ class MantenimientoManager {
                         data: "FechaReferencia",
                         className: "text-center",
                         render: (data, type, row) => {
-                            return `<i class="bi bi-calendar-event me-1 text-muted"></i>${escapeHtml(data || 'N/A')}`;
+                            const aviso = (type === 'display' || type === 'filter') ? this.htmlAvisoAtrasadaMP(row) : '';
+                            return `<i class="bi bi-calendar-event me-1 text-muted"></i>${escapeHtml(data || 'N/A')}${aviso}`;
                         }
                     },
                     // ✅ Col 9: Mantenimiento Programado (Mes Mantenimiento)
@@ -2349,6 +2350,56 @@ class MantenimientoManager {
             AlertManager.mostrar('No es posible mostrar los mantenimientos: ' + error, 'warning');
             console.error('Error en llenarMantenimientosPorRango:', error);
         }
+    }
+
+    // ============================================================
+    // OT generada despues de que termino su periodo y sin reprogramar.
+    // Se muestra un badge "Atrasada" en el listado para que no pase
+    // desapercibida (la metrica la cuenta en el mes de su periodo).
+    // ============================================================
+    _fechaListadoMP(valor) {
+        if (!valor) return null;
+        const s = String(valor).trim();
+        let m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+        if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+        m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+        return null;
+    }
+
+    _nombreMesMP(fecha) {
+        const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+            'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+        return fecha ? `${meses[fecha.getMonth()]} ${fecha.getFullYear()}` : '';
+    }
+
+    esOtAtrasadaSinReprogramar(row) {
+        if (!row) return false;
+
+        const tieneRealInicio = row.FechaRealInicio !== null && row.FechaRealInicio !== undefined && String(row.FechaRealInicio).trim() !== '';
+        const tieneRealFin = row.FechaRealFin !== null && row.FechaRealFin !== undefined && String(row.FechaRealFin).trim() !== '';
+        if (tieneRealInicio || tieneRealFin) return false;
+
+        const apertura = this._fechaListadoMP(row.HoraApertura);
+        const finPeriodo = this._fechaListadoMP(row.FechaFinPeriodo);
+        if (!apertura || !finPeriodo) return false;
+
+        return apertura.getTime() > finPeriodo.getTime();
+    }
+
+    htmlAvisoAtrasadaMP(row) {
+        if (!this.esOtAtrasadaSinReprogramar(row)) return '';
+
+        const apertura = this._fechaListadoMP(row.HoraApertura);
+        const finPeriodo = this._fechaListadoMP(row.FechaFinPeriodo);
+        const fApertura = apertura
+            ? `${String(apertura.getDate()).padStart(2, '0')}/${String(apertura.getMonth() + 1).padStart(2, '0')}/${apertura.getFullYear()}`
+            : '';
+        const periodo = this._nombreMesMP(finPeriodo);
+        const title = `OT generada el ${fApertura} para el periodo de ${periodo}, sin reprogramar`;
+
+        return `<span class="badge bg-warning text-dark ms-1" title="${escapeHtml(title)}" style="cursor:help;">` +
+            `<i class="bi bi-exclamation-triangle-fill me-1"></i>Atrasada</span>`;
     }
 
     buildDataAttributesMP(row) {

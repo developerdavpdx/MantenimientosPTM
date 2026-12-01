@@ -2598,6 +2598,41 @@ Un supervisor de planta 2 puso el mes completo (01-27/11) en la bitacora de PVC 
 - Opcional: correr el backfill de correctivos en TEST.
 - Sin push hasta que el usuario lo autorice.
 
+---
+
+## 50. Sesion 01/12/2026 - Cumplimiento PM por periodo y aviso de OT atrasada
+
+### A. Reporte
+
+En planta 2, el listado de Preventivos de noviembre mostraba todas las OT cerradas, pero las Metricas decian que faltaban 4. El caso concreto era `OTMP-168` (Molde Inyeccion Yee 1): periodo **enero 2026**, abierta el **11/11/2026**, sin reprogramar, estatus 2 y sin firmas.
+
+### B. Causa
+
+Dos criterios distintos:
+- **Listado de Preventivos:** posiciona cada ocurrencia por `FECHA_INICIO_FINAL` = fechas reales si esta reprogramada, o el **periodo** calculado si no. Por eso `OTMP-168` seguia apareciendo en enero.
+- **Metricas:** el cumplimiento PM filtraba por **`HORA_APERTURA`**. Por eso la contaba en noviembre.
+
+### C. Cambios
+
+- **Metrica (4 SP, TEST y PTM):** `CUMPLIMIENTO_PM_FILTRADO` ahora usa `MP."FECHA_INICIO_PERIODO"` en lugar de `HORA_APERTURA`. Las **reprogramadas cuentan en su periodo original**. Scripts en `APLICADOS/{TEST_JUNIO_2026,PTM_2022_FINAL}/METRICAS/20261201_METRICAS_CUMPLIMIENTO_PM_POR_PERIODO_*.sql` (solo `ALTER PROCEDURE`). Aplicados por el usuario el 01/12.
+- **Aviso en el listado (JS):** badge **"Atrasada"** en la columna Fecha Referencia para OT sin fechas reales cuya apertura es posterior al fin de su periodo. Tooltip: "OT generada el 11/11/2026 para el periodo de enero 2026, sin reprogramar". Es derivado (sin cambios de tabla) y desaparece al reprogramar.
+- **Generacion:** no se pide reprogramacion; la marca es automatica (derivada). El umbral es **periodo ya vencido**.
+
+### D. Validacion en produccion (`:8083`, solo lectura)
+
+- **P2 noviembre:** **32/32 = 100%** (con el criterio anterior 43/45).
+- **P2 enero:** **0/1** (`OTMP-168`), que es donde le corresponde.
+- **Listado:** `OTMP-168` muestra el badge **"Atrasada"** con el tooltip correcto (unica fila marcada en el listado anual).
+- **P1 noviembre:** 47/101 (46.53%). El listado muestra 114 con OT; los 13 de diferencia son OT reprogramadas de octubre con fechas reales en noviembre y, por decision, cuentan en su periodo original.
+- El JS servido en `:8081` y `:8083` coincide con el repo.
+
+### E. Estado
+
+- **TEST y PTM:** SQL aplicados y JS publicado en ambos.
+- **Documentacion:** `AGENTS.md` (§ Cumplimiento PM y OT atrasada), `MIGRACIONES_APLICADAS.md` y este contexto.
+- **Bandejas:** `SCRIPTJS_MIGRACION_RAPIDA/{TEST_JUNIO_2026,PTM_2022_FINAL}` quedaron **solo con `mantenimientos_preventivos_refactor.js`** (lo unico ajustado hoy); `VIEWS_MIGRACION_RAPIDA/{TEST_JUNIO_2026,PTM_2022_FINAL}` quedaron **vacias**. La bandeja DBADMIN no se toco (schema descartado).
+- **Sin push** hasta que el usuario lo autorice.
+
 
 
 
