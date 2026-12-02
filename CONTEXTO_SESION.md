@@ -2812,3 +2812,17 @@ Publicado por el usuario (DLL + JS). Resultados con el usuario dminmantenimient
 ode --check OK.
 - Scripts en PENDIENTES/{TEST_JUNIO_2026,PTM_2022_FINAL}/ALMACEN/20261202_* **sin aplicar**. JS copiado a SCRIPTJS_MIGRACION_RAPIDA/{TEST_JUNIO_2026,PTM_2022_FINAL}.
 - **Pendiente:** aplicar en TEST, publicar DLL+JS, validar OTMP-012 (No surtido 3/1) y una devolucion parcial sobre una OT en 3; despues actualizar el export de ONPREMISE (regla de la seccion 53).
+
+### D. Validacion en TEST (:8081) - 02/12/2026
+
+**Aplicado por el usuario** (5 SP del criterio neto + listado con estatus mixto) y **publicado DDL + JS**.
+
+| Caso | Resultado |
+|---|---|
+| Estatus consolidado | OTMP-012 -> **"No surtido 1/5"** con tooltip *"5 refacciones: 1 no surtida · 1 devuelta · 3 atendidas"*; OTMP-088 -> **"Parcial 2/4"**; OTMP-008 -> **"Parcial 2/9"**; OTMP-005 -> **"Devuelta 2/2"**. Se acabo el MAX(ESTATUS) alfabetico. |
+| Refresco en vivo de "No surtir" | En OTMP-088 se marco la linea 141: la fila cambio a **"No surtido"** al instante, checkbox y acciones deshabilitados, **el modal siguio abierto** y la grilla se actualizo de fondo (Parcial 2/4 -> Parcial 1/4 con desglose nuevo). |
+| **Criterio neto (no liberar con faltante)** | Se creo el escenario completo en OTMC-010: el tecnico p1tecmantto1 solicito 42000000399 (CINTA CANELA, 2 pzas) y 42000000402 (CINTA DE AISLAR, 1) -> OT a **En espera de refaccion**. Salida de CANELA (2, 10237007) -> sigue en 3. **Devolucion de 1** (10056923) -> CANELA queda neto 1 de 2. **Salida de AISLAR** (10237008) -> con el criterio anterior la OT se habria liberado; **se mantuvo en "En espera de refaccion"**. |
+| Liberacion cuando el neto se completa | Salida de la pieza faltante de CANELA (10237009) -> la OT paso a **Liberado**. |
+
+- **Datos de prueba en TEST (OTMC-010):** 2 refacciones nuevas (cintas), salidas 10237007 / 10237008 / 10237009 y devolucion 10056923. El neto queda completo (CANELA 2/2, AISLAR 1/1) y la OT en Liberado.
+- **Export de ONPREMISE (regla seccion 53): actualizado para TEST** con los 6 create.sql (GetBalanceOT, ActualizarSolicitudRefaccion, UpdateEstatusSolicitud, ActualizaMC, ActualizaMP, ConsultaSolicitudesRefaccionesMP) y el SP nuevo SpPdxMTTOValidarSurtidoSAP.
