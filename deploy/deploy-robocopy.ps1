@@ -1,4 +1,4 @@
-<#
+﻿<#
     ---------------------------------------------------------------------------
     deploy-robocopy.ps1  -  Publica una carpeta plana del sitio con ROBOCOPY
     ---------------------------------------------------------------------------
@@ -19,7 +19,7 @@
     Uso (en el servidor):
         .\deploy-robocopy.ps1 -Environment TEST `
             -Origen D:\build\dist\20261202_1700\site `
-            -Destino C:\inetpub\wwwroot_ptm_test
+            -Destino C:\inetpub\wwwroot\MantenimientosTest
 
         # Simulacion (no copia, no toca app_offline):
         .\deploy-robocopy.ps1 -Environment TEST -Origen ... -Destino ... -Simular

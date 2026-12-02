@@ -1,4 +1,4 @@
-# Despliegue seguro — Mantenimientos PTM
+﻿# Despliegue seguro — Mantenimientos PTM
 
 Este directorio contiene el mínimo para **dejar de publicar a mano** (copiar archivos a `C:\inetpub\wwwroot`) y pasar a publicaciones reproducibles y seguras.
 
@@ -21,7 +21,7 @@ powershell -ExecutionPolicy Bypass -File deploy\build.ps1 -CarpetaPlana
 powershell -ExecutionPolicy Bypass -File deploy\deploy-robocopy.ps1 `
     -Environment TEST `
     -Origen "D:\build\dist\20261202_1700\site" `
-    -Destino "C:\inetpub\wwwroot_ptm_test"
+    -Destino "C:\inetpub\wwwroot\MantenimientosTest"
 
 # Simulación (no copia, no toca app_offline)
 powershell -ExecutionPolicy Bypass -File deploy\deploy-robocopy.ps1 `

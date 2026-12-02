@@ -1,4 +1,4 @@
-<#
+﻿<#
     ---------------------------------------------------------------------------
     build.ps1  -  Genera el paquete de despliegue (zip de Web Deploy)
     ---------------------------------------------------------------------------
@@ -145,6 +145,6 @@ if ($CarpetaPlana) { Write-Host "Sitio (robocopy): $carpetaSitio" -ForegroundCol
 Write-Host ''
 Write-Host 'Siguiente paso:' -ForegroundColor Yellow
 if ($CarpetaPlana) {
-    Write-Host "  powershell -File deploy\deploy-robocopy.ps1 -Environment TEST -Origen `"$carpetaSitio`" -Destino C:\inetpub\wwwroot_ptm_test" -ForegroundColor Yellow
+    Write-Host "  powershell -File deploy\deploy-robocopy.ps1 -Environment TEST -Origen `"$carpetaSitio`" -Destino C:\inetpub\wwwroot\MantenimientosTest" -ForegroundColor Yellow
 }
 Write-Host "  powershell -File deploy\deploy.ps1 -Environment TEST -Package `"$zip`"" -ForegroundColor Yellow

@@ -40,7 +40,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Package,
 
     # Rutas locales de los sitios (modo local)
-    [string]$RutaSitioTest = 'C:\inetpub\wwwroot_ptm_test',
+    [string]$RutaSitioTest = 'C:\inetpub\wwwroot\MantenimientosTest',
     [string]$RutaSitioProd = 'C:\inetpub\wwwroot_ptm',
 
     # URLs para el warm-up

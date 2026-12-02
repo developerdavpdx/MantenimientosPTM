@@ -1,4 +1,4 @@
-# ---------------------------------------------------------------------------
+﻿# ---------------------------------------------------------------------------
 #  Despliegue automatico a IIS con aprobacion manual para produccion.
 #
 #  Requisitos:
@@ -7,7 +7,7 @@
 #    - Environments de GitHub: "test" y "production"
 #      (production con "Required reviewers" para que alguien apruebe)
 #    - Variables del repositorio/ambiente (opcionales):
-#        PTM_SITIO_TEST  = C:\inetpub\wwwroot_ptm_test
+#        PTM_SITIO_TEST  = C:\inetpub\wwwroot\MantenimientosTest
 #        PTM_SITIO_PROD  = C:\inetpub\wwwroot_ptm
 #      Si no existen, se usan esas rutas por defecto.
 #    - Secrets MSDEPLOY_USER / MSDEPLOY_PASSWORD solo si publicas por Web Deploy
@@ -86,7 +86,7 @@ jobs:
           $site = Get-ChildItem "dist\*\site" -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $site) { throw 'No se encontro la carpeta del sitio en el artefacto.' }
           $destino = "${{ vars.PTM_SITIO_TEST }}"
-          if ([string]::IsNullOrWhiteSpace($destino)) { $destino = 'C:\inetpub\wwwroot_ptm_test' }
+          if ([string]::IsNullOrWhiteSpace($destino)) { $destino = 'C:\inetpub\wwwroot\MantenimientosTest' }
           ./deploy/deploy-robocopy.ps1 -Environment TEST -Origen $site.FullName -Destino $destino
 
       - name: Publicar TEST (msdeploy)
