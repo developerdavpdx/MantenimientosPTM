@@ -1,0 +1,87 @@
+# ---------------------------------------------------------------------------
+#  Despliegue automatico a IIS con aprobacion manual para produccion.
+#
+#  Requisitos:
+#    - Runner self-hosted en el servidor IIS, con etiquetas: [self-hosted, iis-ptm]
+#      (necesario porque ahi vive msdeploy y la carpeta del sitio)
+#    - Environments de GitHub: "test" y "production"
+#      (production con "Required reviewers" para que alguien apruebe)
+#    - Secrets del environment "production": MSDEPLOY_USER / MSDEPLOY_PASSWORD
+#      solo si publicas en modo remoto (puerto 8172). En modo local no se necesitan.
+#
+#  Como funciona:
+#    push a la rama  ->  build (windows-latest)  ->  artefacto zip
+#    workflow_dispatch ->  elige ambiente (test/production)  ->  deploy en el runner
+#
+#  Para activarlo: subir este archivo al repo (rama principal) y crear el runner.
+# ---------------------------------------------------------------------------
+
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: 'Ambiente destino'
+        required: true
+        default: 'test'
+        type: choice
+        options: ['test', 'production']
+  push:
+    branches: ['main']
+
+jobs:
+  build:
+    name: Compilar y empaquetar
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compilar / empaquetar (Web Deploy zip)
+        shell: powershell
+        run: ./deploy/build.ps1 -Configuration Release
+
+      - name: Guardar paquete
+        uses: actions/upload-artifact@v4
+        with:
+          name: paquete-ptm
+          path: dist/*.zip
+          retention-days: 15
+
+  deploy-test:
+    name: Publicar en TEST
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.ambiente == 'test'
+    runs-on: [self-hosted, iis-ptm]
+    environment: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquete-ptm
+          path: dist
+
+      - name: Deploy TEST
+        shell: powershell
+        run: |
+          $zip = Get-ChildItem dist\*.zip | Select-Object -First 1
+          ./deploy/deploy.ps1 -Environment TEST -Package $zip.FullName
+
+  deploy-prod:
+    name: Publicar en PRODUCCION (requiere aprobacion)
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.ambiente == 'production'
+    runs-on: [self-hosted, iis-ptm]
+    environment: production        # <-- aqui se exige la aprobacion
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquete-ptm
+          path: dist
+
+      - name: Deploy PROD
+        shell: powershell
+        run: |
+          $zip = Get-ChildItem dist\*.zip | Select-Object -First 1
+          ./deploy/deploy.ps1 -Environment PROD -Package $zip.FullName
