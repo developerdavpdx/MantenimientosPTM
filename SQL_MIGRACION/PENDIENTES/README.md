@@ -34,6 +34,12 @@ Regla: si hay algo aquí, es porque falta aplicarlo. Si no hay nada, todo está 
 
 **Pendiente: PTM_2022_FINAL (2026-12-01).** `ALMACEN/20261201_REFACCIONES_NO_SURTIDO_PTM_2022_FINAL.sql` — refacciones "No surtir" (`NO SURTIDO`) en los 5 SP de liberación. Solo `ALTER PROCEDURE`. Al aplicarlo hay que publicar 3 JS + la vista `SolicitudRefacciones.cshtml` + **el DLL** (el controller `ActualizarRefaccionOT` ya no repite el update de la OT).
 
+**Pendiente: 2026-12-02 (refacciones / abreviatura Pager).** En `TEST_JUNIO_2026/ALMACEN/` y `PTM_2022_FINAL/ALMACEN/`:
+- `20261202_ALMACEN_VALIDAR_SURTIDO_SAP_<schema>.sql` — nuevo SP `SpPdxMTTOValidarSurtidoSAP` (candado contra salidas repetidas). `CREATE PROCEDURE`: aplicar una sola vez.
+- `20261202_ALMACEN_CONCILIACION_OTMC-065_<schema>.sql` — registra en la bitácora las 2 salidas de SAP de `OTMC-065` (`10244201` / `10244209`) que no se grabaron. Re-ejecutable; respaldo en `TMP_BAK_MOVS_OTMC065_20261202`. **En PTM es producción: requiere autorización.**
+
+Ambos paquetes van con **DLL** + `solicitud_refacciones_refactor.js`.
+
 **TEST_JUNIO_2026: aplicado y validado en portal el 2026-12-01**; el script se movió a `../APLICADOS/TEST_JUNIO_2026/ALMACEN/`.
 
 **PTM_2022_FINAL (paquete del 25/11): aplicado y movido a `../APLICADOS/PTM_2022_FINAL/`.**

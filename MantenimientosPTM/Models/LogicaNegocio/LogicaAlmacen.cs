@@ -325,6 +325,7 @@ namespace MantenimientosPTM
         public async Task<GlobalCommands.SapResponse> CrearSalidaMercanciaAsync(AccesoDatosAlmacen.SalidasMercanciaRequest payload)
         {
             var responseAbx = new GlobalCommands.SapResponse { IsError = true };
+            string comentarioSalida = string.Empty;
 
             try
             {
@@ -433,9 +434,22 @@ namespace MantenimientosPTM
 
                 dictGI["DocDate"] = DateTime.Now.ToString("yyyy-MM-dd");
                 dictGI["DocDueDate"] = DateTime.Now.ToString("yyyy-MM-dd");
-                dictGI["Comments"] = $"Salida de mercancía generada por interfaz PTM Mantenimientos — {DateTime.Now:dd/MM/yyyy HH:mm:ss}. Para solicitud: {payload.Referencia} Orden Trabajo: {payload.OrdenTrabajo}";
-                dictGI["JournalMemo"] = $"Salida de mercancía para solicitud: {payload.Referencia} Orden Trabajo: {payload.OrdenTrabajo}";
-                dictGI["Reference2"] = payload.DataMovimiento.Recibe; //AUTORIZA (RECIBE)
+                // Comentarios del documento: OT + solicitud(es). El folio de la salida
+                // (DocNum) no existe todavia; se agrega con un PATCH al terminar.
+                var solicitudesDoc = string.Join(", ",
+                    payload.Contabilizacion
+                        .Select(c => c.IdSolicitud.ToString())
+                        .Where(s => !string.IsNullOrWhiteSpace(s) && s != "0")
+                        .Distinct());
+
+                comentarioSalida = $"Salida de mercancía generada por interfaz PTM Mantenimientos — {DateTime.Now:dd/MM/yyyy HH:mm:ss}. " +
+                                   $"OT: {payload.OrdenTrabajo}" +
+                                   (string.IsNullOrWhiteSpace(solicitudesDoc) ? "" : $". Solicitud(es): {solicitudesDoc}");
+
+                dictGI["Comments"] = comentarioSalida;
+                dictGI["JournalMemo"] = $"Salida de mercancía OT: {payload.OrdenTrabajo}" +
+                                        (string.IsNullOrWhiteSpace(solicitudesDoc) ? "" : $" Solicitud(es): {solicitudesDoc}");
+                dictGI["Reference2"] = payload.DataMovimiento.Recibe; //AUTORIZA (RECIBE) - abreviatura (Pager)
                 dictGI["U_U_PDX_SOLICITANTE"] = payload.DataMovimiento.NumEmpleado;
 
                 //Obtener la Serie en base a la planta y objectype
@@ -480,6 +494,13 @@ namespace MantenimientosPTM
                     responseAbx.Message = "Salida de mercancía creada correctamente en SAP.";
 
                     log.Info($"✅ Salida de mercancía creada — DocNum: {responseAbx.DocNum} | DocEntry: {responseAbx.DocEntry}");
+
+                    // ✅ El folio de la salida solo existe despues del POST: se agrega al comentario
+                    //    del documento para poder rastrearlo desde SAP.
+                    if (!string.IsNullOrWhiteSpace(responseAbx.DocEntry))
+                    {
+                        await AgregarFolioAComentarioSalidaAsync(responseAbx.DocEntry, comentarioSalida, responseAbx.DocNum);
+                    }
 
                     // ✅ Actualizar tablas internas
                     //log.Info($"🔄 Actualizando tablas internas...");
@@ -547,6 +568,40 @@ namespace MantenimientosPTM
             }
 
             return responseAbx;
+        }
+
+        /// <summary>
+        /// Agrega el folio de la salida al comentario del documento ya creado en SAP.
+        /// El DocNum se asigna al crear el documento, por eso se actualiza con un PATCH.
+        /// Si falla NO invalida la salida: solo se registra en el log.
+        /// </summary>
+        private async Task AgregarFolioAComentarioSalidaAsync(string docEntry, string comentario, string docNum)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(docEntry) || string.IsNullOrWhiteSpace(comentario))
+                    return;
+
+                var texto = $"{comentario}. Folio salida: {docNum}";
+
+                var url = $"{ConfigurationManager.AppSettings["ServiceLayer"]}/InventoryGenExits({docEntry})";
+                var body = JsonConvert.SerializeObject(new { Comments = texto });
+                var content = new StringContent(body, Encoding.UTF8, "application/json");
+                content.Headers.ContentType.CharSet = "utf-8";
+
+                var request = new HttpRequestMessage(new HttpMethod("PATCH"), url) { Content = content };
+                var response = await LoginService._httpClient.SendAsync(request);
+                var result = await response.Content.ReadAsStringAsync();
+
+                if (response.IsSuccessStatusCode)
+                    log.Info($"✅ Comentario de la salida actualizado con el folio {docNum}");
+                else
+                    log.Error($"❌ No se pudo actualizar el comentario de la salida {docNum} — StatusCode: {(int)response.StatusCode} | {result}");
+            }
+            catch (Exception ex)
+            {
+                log.Error($"❌ Excepción al actualizar el comentario de la salida {docNum}: {ex.Message}");
+            }
         }
 
 

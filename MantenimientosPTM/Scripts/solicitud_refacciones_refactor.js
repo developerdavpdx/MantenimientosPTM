@@ -597,6 +597,26 @@ class SolicitudRefaccionesApp {
         const entrega = $("#firmaAlmacen").val();
         const autoriza = $("#firmaAutoriza").val();
 
+        // ✅ A SAP (Reference2 / U_EMPLEADO) y a la bitácora va la ABREVIATURA del empleado
+        //    (campo Pager en SAP), no el nombre completo. Sin abreviatura no se puede guardar:
+        //    el movimiento de la bitácora no se puede registrar y la salida queda sin rastro.
+        const entregaAbrev = String($("#firmaAlmacen option:selected").data('abreviatura'));
+        const autorizaAbrev = String($("#firmaAutoriza option:selected").data('abreviatura'));
+
+        const sinAbreviatura = [];
+        if (entregaAbrev === '0') sinAbreviatura.push('el almacenista (Entrega)');
+        if (autorizaAbrev === '0') sinAbreviatura.push('quien recibe (Autorización)');
+
+        if (sinAbreviatura.length > 0) {
+            AlertManager.mostrar(
+                `No se puede guardar el vale: ${sinAbreviatura.join(' y ')} no tiene abreviatura configurada en SAP ` +
+                '(campo Pager del empleado). Solicite a Sistemas que la capture en el maestro de empleados y vuelva a intentar.',
+                'warning'
+            );
+            $btn.prop('disabled', false).html('<i class="bi bi-save me-1"></i>Guardar');
+            return;
+        }
+
         if (!solicitante || !numEmpleado || !area || !entrega || !autoriza) {
             AlertManager.mostrar('Por favor complete los campos requeridos (Número de empleado, Área, Firma Entrega, Firma Autoriza)', 'warning');
             $btn.prop('disabled', false).html('<i class="bi bi-save me-1"></i>Guardar');
@@ -615,6 +635,19 @@ class SolicitudRefaccionesApp {
 
                 if (!Cantidad || Cantidad == "0") {
                     AlertManager.mostrar('Por favor especifique una cantidad valida para l@s artículos seleccionados.', 'warning');
+                    $btn.prop('disabled', false).html('<i class="bi bi-save me-1"></i>Guardar');
+                    articulosValidos = false;
+                    return;
+                }
+
+                // ✅ No se puede entregar más de lo pendiente de surtir
+                const pendienteSurtir = parseFloat($chk.data('cantidad')) || 0;
+                if (parseFloat(Cantidad) > pendienteSurtir) {
+                    AlertManager.mostrar(
+                        `La cantidad a entregar de ${$chk.data('codigo') || 'un artículo'} (${Cantidad}) es mayor a lo pendiente de surtir (${pendienteSurtir}). ` +
+                        'Si ya se generó la salida en SAP, primero regístrela o concilie el movimiento antes de volver a surtir.',
+                        'warning'
+                    );
                     $btn.prop('disabled', false).html('<i class="bi bi-save me-1"></i>Guardar');
                     articulosValidos = false;
                     return;
@@ -733,6 +766,27 @@ class SolicitudRefaccionesApp {
             if (!area) {
                 AlertManager.mostrar('Por favor ingrese el Área.', 'warning', 'alertDevolucionContainer');
                 $('#devolucionArea').addClass('is-invalid').focus();
+                if ($btn && $btn.length) {
+                    $btn.prop('disabled', false).html('<i class="bi bi-floppy-fill me-1"></i> Guardar');
+                }
+                return;
+            }
+
+            // ✅ Igual que en la salida: sin abreviatura (campo Pager) no se puede registrar
+            const entregaAbrevDev = String($("#devolucionEntrega option:selected").data('abreviatura'));
+            const recibeAbrevDev = String($("#devolucionRecibe option:selected").data('abreviatura'));
+
+            const sinAbreviaturaDev = [];
+            if (entregaAbrevDev === '0') sinAbreviaturaDev.push('el almacenista (Entrega)');
+            if (recibeAbrevDev === '0') sinAbreviaturaDev.push('quien recibe (Recibe)');
+
+            if (sinAbreviaturaDev.length > 0) {
+                AlertManager.mostrar(
+                    `No se puede guardar la devolución: ${sinAbreviaturaDev.join(' y ')} no tiene abreviatura configurada en SAP ` +
+                    '(campo Pager del empleado). Solicite a Sistemas que la capture en el maestro de empleados y vuelva a intentar.',
+                    'warning',
+                    'alertDevolucionContainer'
+                );
                 if ($btn && $btn.length) {
                     $btn.prop('disabled', false).html('<i class="bi bi-floppy-fill me-1"></i> Guardar');
                 }
@@ -2424,9 +2478,16 @@ class SolicitudManager {
             ]);
 
             const opcionesEntregadores = entregadores.length > 0
-                ? entregadores.map(e =>
-                    `<option value="${e.IDENTIFICADOR || e.NOMBRE_COMPLETO}" data-codigo="${e.CODIGO_EMPLEADO || ''}">${e.NOMBRE_COMPLETO}</option>`
-                ).join('')
+                ? entregadores.map(e => {
+                    // value = abreviatura del empleado (campo Pager en SAP). NUNCA el nombre completo:
+                    //  - SAP la usa en Reference2 (solo caben 15 caracteres)
+                    //  - la bitácora la guarda en RECIBE/ENTREGA (limite 30)
+                    const abrev = (e.IDENTIFICADOR || '').toString().trim();
+                    const etiqueta = abrev
+                        ? e.NOMBRE_COMPLETO
+                        : `${e.NOMBRE_COMPLETO} — sin abreviatura en SAP`;
+                    return `<option value="${abrev}" data-codigo="${e.CODIGO_EMPLEADO || ''}" data-abreviatura="${abrev ? 1 : 0}">${etiqueta}</option>`;
+                }).join('')
                 : `<option value="">Sin entregadores disponibles</option>`;
 
             selectsAlmacen.forEach(sel => {
@@ -2498,9 +2559,14 @@ class SolicitudManager {
             const autorizadores = await this.obtenerEmpleadosAlmacenPorRol('AUTORIZADOR', datosSolicitante.datos.CODIGO_EMPLEADO);
 
             const opciones = autorizadores.length > 0
-                ? autorizadores.map(a =>
-                    `<option value="${a.IDENTIFICADOR || a.NOMBRE_COMPLETO}">${a.NOMBRE_COMPLETO}</option>`
-                ).join('')
+                ? autorizadores.map(a => {
+                    // Igual que el almacenista: el value es la abreviatura (Pager), no el nombre.
+                    const abrev = (a.IDENTIFICADOR || '').toString().trim();
+                    const etiqueta = abrev
+                        ? a.NOMBRE_COMPLETO
+                        : `${a.NOMBRE_COMPLETO} — sin abreviatura en SAP`;
+                    return `<option value="${abrev}" data-abreviatura="${abrev ? 1 : 0}">${etiqueta}</option>`;
+                }).join('')
                 : `<option value="">Sin autorizador disponible</option>`;
 
             $(selectorDestino).empty().append(opciones).prop('disabled', false);
@@ -2922,6 +2988,15 @@ class SolicitudManager {
                 this.appPrincipal._recargarDataTable();
             } else {
                 AlertManager.mostrar(response.Message || 'Error al generar salida de mercancía', 'warning');
+
+                // Si el documento SÍ se creó en SAP pero no se pudo registrar (WARNING),
+                // se refresca el listado para no dar la impresión de que no pasó nada.
+                if (response.Data) {
+                    try {
+                        JSON.parse(response.Data);
+                        this.appPrincipal._recargarDataTable();
+                    } catch (e) { /* respuesta sin datos */ }
+                }
             }
         } catch (error) {
             console.error('Error en postCreateSalidaMercancia:', error);
@@ -2958,6 +3033,13 @@ class SolicitudManager {
                 return true;
             } else {
                 AlertManager.mostrar(response.Message || 'Error al generar devolución de mercancía', 'warning');
+
+                if (response.Data) {
+                    try {
+                        JSON.parse(response.Data);
+                        this.appPrincipal._recargarDataTable();
+                    } catch (e) { /* respuesta sin datos */ }
+                }
                 return false;
             }
         } catch (error) {

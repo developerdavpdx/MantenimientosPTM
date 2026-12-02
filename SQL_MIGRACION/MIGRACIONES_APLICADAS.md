@@ -314,17 +314,33 @@ Motivo: contienen versiones anteriores del SP de rango. La versión vigente est�
 - **Validacion en produccion (`:8083`, solo lectura):** P2 noviembre **32/32 = 100%** (con el criterio anterior 43/45); P2 enero **0/1** (`OTMP-168`); en el listado `OTMP-168` muestra el badge y su tooltip. P1 noviembre 47/101 (46.53%); la diferencia con el listado (114 con OT) son 13 OT reprogramadas de octubre con fechas reales en noviembre, que por decision cuentan en su periodo original.
 - **Efecto:** los numeros historicos del cumplimiento cambian (ahora por periodo, no por apertura).
 
+## 2026-12-02 - Refacciones: abreviatura (Pager), candado de salida duplicada y conciliacion OTMC-065
+
+- **Reporte:** en las salidas de inventario el campo `U_EMPLEADO` / `Reference2` traia a veces la abreviatura (`DMAN`, `ATA1`) y a veces el nombre completo. En `OTMC-065` (planta 1) SAP tenia **dos** salidas del mismo articulo (`43000000016`, 1 pza): DocNum **10244201** (DocEntry 141496, 19/11) y **10244209** (DocEntry 141513, 20/11); la plataforma seguia mostrando **1 pendiente**, sin habilitar la devolucion.
+- **Causa raiz (una sola):** el `<option>` de los selects de Entrega/Recibe usaba `IDENTIFICADOR || NOMBRE_COMPLETO`. `IDENTIFICADOR` es el campo **`Pager` de OHEM**; Martin Enrique Valdivia Godinez no lo tiene, asi que viajaba su nombre completo (31 caracteres) y el INSERT del movimiento fallaba: `string is too long: Length of input string(31) is longer than defined(30)` (`P_RECIBE NVARCHAR(30)` de `SpPdxMTTOInsertMovimientoAlmacen`). El controller **solo lo escribia en el log** y respondia `OK`, por eso la solicitud quedaba Pendiente y se podia volver a surtir. Confirmado en `LOGS/LogSolicitudCompra.txt20261119.log20261119.log` y `...20261120.log` (1 caso cada dia, ambos de OTMC-065). El 400 previo de esos dias fue otro tema: `-10 La cantidad recae en un inventario negativo` sobre el FUSIBLE `43000000495`.
+- **Codigo (JS `solicitud_refacciones_refactor.js`):** el `value` del select es **solo la abreviatura**; si el empleado no tiene `Pager` se marca "— sin abreviatura en SAP" y el vale/devuelta **no se guarda** con mensaje explicito (decision de negocio: obligar a capturarla). Se agrego la validacion de que la cantidad a entregar no exceda lo pendiente.
+- **Codigo (C#):**
+  - `AlmacenController.GenerarSalidaMercancia` / `GenerarDevolucionMercancia`: validan abreviatura no vacia y <=30; si el INSERT del movimiento falla responden **`WARNING`** con el folio (antes `OK`) y no liberan la OT.
+  - `GenerarSalidaMercancia`: **candado** contra salidas repetidas via `SpPdxMTTOValidarSurtidoSAP` (solicitado vs salido en SAP menos devoluciones).
+  - `LogicaAlmacen.CrearSalidaMercanciaAsync`: comentarios con `OT` + `Solicitud(es)` y `PATCH` posterior a `InventoryGenExits(DocEntry)` para agregar `Folio salida: {DocNum}`; `JournalMemo` ya no repite la OT como "solicitud".
+- **SQL (nuevo SP, TEST y PTM):** `SpPdxMTTOValidarSurtidoSAP(P_ORDEN_TRABAJO)` — 3 result sets (salidas SAP por articulo, devoluciones de plataforma, solicitado en la OT). Si no existe, el portal no se detiene (solo log).
+- **Conciliacion OTMC-065:** script re-ejecutable que registra las salidas de SAP que no tienen movimiento, toma fecha/cantidades/centro de costos del propio documento y las abreviaturas de `IGE1."U_ALMACENISTA"` / `"U_EMPLEADO"` recortadas a 30 (esas salidas se hicieron sin abreviatura). Deja respaldo en `TMP_BAK_MOVS_OTMC065_20261202`. Incluye el barrido de lectura para detectar otros casos.
+- **Publicacion:** DLL + `solicitud_refacciones_refactor.js` (copias en `SCRIPTJS_MIGRACION_RAPIDA/{TEST_JUNIO_2026,PTM_2022_FINAL}`).
+
 ## Pendientes SQL
 
-- **PTM_2022_FINAL: al dia.** Los 5 scripts del 2026-11-25 se aplicaron y movieron a `APLICADOS/PTM_2022_FINAL/{METRICAS,PRODUCCION}/`.
+- **2026-12-02 (refacciones / abreviatura):** `PENDIENTES/TEST_JUNIO_2026/ALMACEN/` y `PENDIENTES/PTM_2022_FINAL/ALMACEN/` con `20261202_ALMACEN_VALIDAR_SURTIDO_SAP_*.sql` y `20261202_ALMACEN_CONCILIACION_OTMC-065_*.sql`, **sin aplicar**. En PTM es produccion: la conciliacion requiere autorizacion.
+- **PTM_2022_FINAL "No surtir" (01/12):** `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261201_REFACCIONES_NO_SURTIDO_PTM_2022_FINAL.sql`, **sin aplicar**.
+- **PTM_2022_FINAL: al dia** en todo lo anterior.
+ Los 5 scripts del 2026-11-25 se aplicaron y movieron a `APLICADOS/PTM_2022_FINAL/{METRICAS,PRODUCCION}/`.
 - **TEST_JUNIO_2026: al dia.** Los 4 scripts del 2026-11-25 se aplicaron el 2026-11-26 y quedaron en `APLICADOS/TEST_JUNIO_2026/{METRICAS,PRODUCCION}/`.
 - **Metricas por periodo 2026-12-01: aplicado en TEST y PTM** (`APLICADOS/{TEST_JUNIO_2026,PTM_2022_FINAL}/METRICAS/20261201_METRICAS_CUMPLIMIENTO_PM_POR_PERIODO_*.sql`).
 - **Pendiente solo DBADMIN** (bloqueado por el trial de HANA Cloud offline): filtro de linea normalizado de Metricas y normalizacion de lineas de las bitacoras, en `PENDIENTES/DBADMIN/{METRICAS,PRODUCCION}/`.
 - **Correctivos 2026-11-27:** backfill de `HORA_INICIO` aplicado en PTM (44 filas + `OTMC-074`). **Sin pendientes en PTM**; el script de TEST esta listo en `APLICADOS/TEST_JUNIO_2026/PRODUCCION/CORRECTIVOS/` (no ejecutado; solo TEST, no critico).
 - **DBADMIN: no aplicado.** El trial de HANA Cloud quedo offline y el schema de desarrollo dejo de usarse; los 4 scripts del 25/11 se conservaron en `OBSOLETO/DBADMIN_NO_APLICADO_20261127/` (con README). No afecta a TEST ni a produccion.
 - **Sin pendientes** de los paquetes anteriores (24/11 y previos).
-- `PENDIENTES/` quedo **sin scripts** (solo su `README.md`).
-- JS: las copias de `SCRIPTJS_MIGRACION_RAPIDA/` se eliminaron; la fuente es `MantenimientosPTM/Scripts/` (publicado en `:8083` y `:8081`).
+- `PENDIENTES/` con los scripts de refacciones del 01-02/12 (ver arriba).
+- JS: la fuente es `MantenimientosPTM/Scripts/`; las copias de `SCRIPTJS_MIGRACION_RAPIDA/{TEST_JUNIO_2026,PTM_2022_FINAL}` se mantienen como bandeja de publicacion (hoy: `solicitud_refacciones_refactor.js`, `mantenimientos_correctivos_refactor.js`, `mantenimientos_preventivos_refactor.js`).
 
 ## Tareas menores abiertas
 

@@ -1791,6 +1791,48 @@ namespace MantenimientosPTM.Controllers
                     return Json(jsonResponse, JsonRequestBehavior.AllowGet);
                 }
 
+                // ✅ El nombre del que entrega/recibe NO debe viajar a SAP ni a la bitácora:
+                //    ahí va la abreviatura configurada en el campo Pager del empleado (OHEM).
+                //    Si viene vacía se bloquea para no generar un documento que luego no se
+                //    puede registrar (el INSERT de la bitácora limita el campo a 30 caracteres).
+                var recibe = (payload.DataMovimiento?.Recibe ?? string.Empty).Trim();
+                var entrega = (payload.DataMovimiento?.Entrega ?? string.Empty).Trim();
+
+                if (recibe.Length == 0)
+                {
+                    jsonResponse.Status = "ERROR";
+                    jsonResponse.Message = "El autorizador (RECIBE) no tiene abreviatura configurada en SAP " +
+                                           "(campo Pager del empleado). Capture la abreviatura en el maestro de empleados y vuelva a intentar.";
+                    return Json(jsonResponse, JsonRequestBehavior.AllowGet);
+                }
+
+                if (entrega.Length == 0)
+                {
+                    jsonResponse.Status = "ERROR";
+                    jsonResponse.Message = "El almacenista (ENTREGA) no tiene abreviatura configurada en SAP " +
+                                           "(campo Pager del empleado). Capture la abreviatura en el maestro de empleados y vuelva a intentar.";
+                    return Json(jsonResponse, JsonRequestBehavior.AllowGet);
+                }
+
+                if (recibe.Length > 30 || entrega.Length > 30)
+                {
+                    jsonResponse.Status = "ERROR";
+                    jsonResponse.Message = "La abreviatura del autorizador o del almacenista excede 30 caracteres. " +
+                                           "Revise el campo Pager del empleado en SAP.";
+                    return Json(jsonResponse, JsonRequestBehavior.AllowGet);
+                }
+
+                // ✅ Candado: si el artículo ya salió de inventario en SAP para esta OT,
+                //    no se genera otro documento (caso: salida anterior que no alcanzó a
+                //    registrarse en la plataforma y se volvió a surtir).
+                var bloqueo = ValidarSurtidoContraSAP(payload);
+                if (!string.IsNullOrWhiteSpace(bloqueo))
+                {
+                    jsonResponse.Status = "ERROR";
+                    jsonResponse.Message = bloqueo;
+                    return Json(jsonResponse, JsonRequestBehavior.AllowGet);
+                }
+
                 // ✅ Enviar a SAP
                 var logicaAlmacen = new LogicaAlmacen();
                 var sapResult = await logicaAlmacen.CrearSalidaMercanciaAsync(payload);
@@ -1813,6 +1855,7 @@ namespace MantenimientosPTM.Controllers
                 };
 
                 JArray balance = new JArray();
+                var erroresRegistro = new List<string>();
 
                 foreach (var articulo in payload.Contabilizacion)
                 {
@@ -1878,6 +1921,8 @@ namespace MantenimientosPTM.Controllers
                         log.Info($"🚀 ═══════════════════════════════════════════════════");
 
                         log.Error($"❌ Se registró la salida de mercancía generada en sap con folio: {data.DocNum} , pero no fue posible registrar el movimiento en la bitácora con la siguiente estructura: " + parametros.ToString() + resultInsert.JsonResult);
+
+                        erroresRegistro.Add(articulo.ItemCode);
                     }
                     else
                     {
@@ -1920,7 +1965,13 @@ namespace MantenimientosPTM.Controllers
                 );
 
 
-                if (resultBalance.JsonResult.Contains("ERROR") || resultBalance.JsonResult.Contains("Error"))
+                if (erroresRegistro.Count > 0)
+                {
+                    // El documento SI se creó en SAP pero no se pudo registrar en la plataforma:
+                    // no se libera la OT y se avisa con el folio para conciliar.
+                    log.Error($"❌ Salida {data.DocNum} creada en SAP sin registro local — artículos: {string.Join(", ", erroresRegistro)}");
+                }
+                else if (resultBalance.JsonResult.Contains("ERROR") || resultBalance.JsonResult.Contains("Error"))
                 {
                     log.Info($"🚀 ═══════════════════════════════════════════════════");
                     log.Info($"🚀 Error CrearSalidaMercancia — OT: {payload.Referencia}");
@@ -1976,6 +2027,17 @@ namespace MantenimientosPTM.Controllers
                     context.Clients.All.actualizarTablaMantenimientosCorrectivos(rolQueCambio);
 
                 // ✅ Todo OK
+                if (erroresRegistro.Count > 0)
+                {
+                    jsonResponse.Status = "WARNING";
+                    jsonResponse.Message =
+                        $"La salida {data.DocNum} SÍ se generó en SAP, pero NO se pudo registrar en la plataforma " +
+                        $"(artículo(s): {string.Join(", ", erroresRegistro)}). " +
+                        "NO vuelva a dar salida de estos artículos: avise a sistemas para conciliar el movimiento.";
+                    jsonResponse.Data = JsonConvert.SerializeObject(data);
+                    return Json(jsonResponse, JsonRequestBehavior.AllowGet);
+                }
+
                 jsonResponse.Status = "OK";
                 jsonResponse.Message = "Salida de mercancía generada correctamente en SAP.";
                 jsonResponse.Data = JsonConvert.SerializeObject(data);
@@ -1990,6 +2052,88 @@ namespace MantenimientosPTM.Controllers
                 jsonResponse.Data = string.Empty;
                 log.Error($"EXCECPION SALIDA MERCANCIA: {jsonResponse.Status} | {jsonResponse.Message}");
                 return Json(jsonResponse, JsonRequestBehavior.AllowGet);
+            }
+        }
+
+        /// <summary>
+        /// Compara lo que se va a surtir contra lo que YA salió de inventario en SAP para la OT
+        /// (OIGE/IGE1 por U_PDX_ORDEN_TRABAJO) menos las devoluciones registradas en la plataforma.
+        /// Devuelve el mensaje de bloqueo, o cadena vacía si se puede surtir.
+        /// Si el SP falla NO bloquea (no se frena la operación por un candado).
+        /// </summary>
+        private string ValidarSurtidoContraSAP(AccesoDatosAlmacen.SalidasMercanciaRequest payload)
+        {
+            try
+            {
+                var parametros = new Dictionary<string, (object value, ParameterDirection direction, HanaDbType type)>
+                {
+                    { "P_ORDEN_TRABAJO", (payload.OrdenTrabajo, ParameterDirection.Input, HanaDbType.NVarChar) }
+                };
+
+                var result = Logic.GlobalCommands.ExecuteProcedureHanaMultiResult(Logic.AD.GCValidarSurtidoSAP, parametros);
+
+                if (string.IsNullOrWhiteSpace(result.JsonResult) ||
+                    result.JsonResult.Contains("ERROR") || result.JsonResult.Contains("Error"))
+                {
+                    log.Warn($"⚠️ No se pudo validar el surtido contra SAP para {payload.OrdenTrabajo}: {result.JsonResult}");
+                    return string.Empty;
+                }
+
+                var sets = JsonConvert.DeserializeObject<List<List<Dictionary<string, object>>>>(result.JsonResult);
+                if (sets == null || sets.Count < 3) return string.Empty;
+
+                var salidasSap = sets[0] ?? new List<Dictionary<string, object>>();
+                var devoluciones = sets[1] ?? new List<Dictionary<string, object>>();
+                var solicitado = sets[2] ?? new List<Dictionary<string, object>>();
+
+                foreach (var articulo in payload.Contabilizacion)
+                {
+                    var item = (articulo.ItemCode ?? string.Empty).Trim();
+                    if (item.Length == 0) continue;
+
+                    decimal yaSalio = salidasSap
+                        .Where(r => Convert.ToString(r["ItemCode"]).Trim() == item)
+                        .Select(r => Convert.ToDecimal(r["CANTIDAD_SALIDA"]))
+                        .DefaultIfEmpty(0m).Sum();
+
+                    if (yaSalio <= 0) continue;
+
+                    decimal devuelto = devoluciones
+                        .Where(r => Convert.ToString(r["ItemCode"]).Trim() == item)
+                        .Select(r => Convert.ToDecimal(r["CANTIDAD_DEVUELTA"]))
+                        .DefaultIfEmpty(0m).Sum();
+
+                    decimal pedido = solicitado
+                        .Where(r => Convert.ToString(r["ItemCode"]).Trim() == item)
+                        .Select(r => Convert.ToDecimal(r["CANTIDAD_SOLICITADA"]))
+                        .DefaultIfEmpty(0m).Sum();
+
+                    decimal nuevo = 0m;
+                    decimal.TryParse(articulo.Cantidad, NumberStyles.Any, CultureInfo.InvariantCulture, out nuevo);
+
+                    if (pedido > 0 && (yaSalio - devuelto + nuevo) > pedido)
+                    {
+                        var doc = salidasSap
+                            .Where(r => Convert.ToString(r["ItemCode"]).Trim() == item)
+                            .Select(r => Convert.ToString(r["ULTIMO_DOCNUM"]))
+                            .FirstOrDefault();
+
+                        log.Warn($"⛔ Bloqueo de salida duplicada — OT {payload.OrdenTrabajo} artículo {item}: " +
+                                 $"SAP {yaSalio} - devuelto {devuelto} + nuevo {nuevo} > solicitado {pedido} (doc {doc})");
+
+                        return $"No se puede generar la salida: el artículo {item} ya salió de inventario en SAP " +
+                               $"(documento {doc}: {yaSalio:0.##} pza(s) de {pedido:0.##} solicitada(s)" +
+                               (devuelto > 0 ? $", {devuelto:0.##} devuelta(s)" : "") + "). " +
+                               "Revise el documento en SAP y regístrelo en la plataforma antes de volver a surtir.";
+                    }
+                }
+
+                return string.Empty;
+            }
+            catch (Exception ex)
+            {
+                log.Error($"❌ Excepción al validar el surtido contra SAP para {payload.OrdenTrabajo}: {ex.Message}");
+                return string.Empty;
             }
         }
 
@@ -2151,6 +2295,27 @@ namespace MantenimientosPTM.Controllers
                     return Json(jsonResponse, JsonRequestBehavior.AllowGet);
                 }
 
+                // ✅ Igual que en la salida: a SAP y a la bitácora va la abreviatura (campo Pager),
+                //    nunca el nombre completo (el INSERT de la bitácora limita a 30 caracteres).
+                var recibeDev = (payload.DataMovimiento.Recibe ?? string.Empty).Trim();
+                var entregaDev = (payload.DataMovimiento.Entrega ?? string.Empty).Trim();
+
+                if (recibeDev.Length == 0 || entregaDev.Length == 0)
+                {
+                    jsonResponse.Status = "ERROR";
+                    jsonResponse.Message = "Quien entrega o quien recibe no tiene abreviatura configurada en SAP " +
+                                           "(campo Pager del empleado). Capture la abreviatura en el maestro de empleados y vuelva a intentar.";
+                    return Json(jsonResponse, JsonRequestBehavior.AllowGet);
+                }
+
+                if (recibeDev.Length > 30 || entregaDev.Length > 30)
+                {
+                    jsonResponse.Status = "ERROR";
+                    jsonResponse.Message = "La abreviatura de quien entrega o recibe excede 30 caracteres. " +
+                                           "Revise el campo Pager del empleado en SAP.";
+                    return Json(jsonResponse, JsonRequestBehavior.AllowGet);
+                }
+
                 // ✅ Convertir DevolucionMercanciaRequest a SalidasMercanciaRequest para compatibilidad con la lógica existente
                 var salidaRequest = new SalidasMercanciaRequest
                 {
@@ -2196,6 +2361,8 @@ namespace MantenimientosPTM.Controllers
                     sapResult.DocNum,
                     sapResult.DocEntry
                 };
+
+                var erroresDevolucion = new List<string>();
 
                 // ✅ Obtener las dimensiones (Departamentos, Procesos, etc.) de las OTs
                 // Usar la primera OT para obtener las dimensiones (asumiendo que todas las devoluciones son de la misma OT o similar)
@@ -2259,6 +2426,8 @@ namespace MantenimientosPTM.Controllers
                         log.Info($"🚀 ═══════════════════════════════════════════════════");
 
                         log.Error($"❌ Se registró la devolución de mercancía generada en sap con folio: {data.DocNum} ,pero no fue posible registrar el movimiento en almacén, " + resultInsert.JsonResult);
+
+                        erroresDevolucion.Add(articulo.Codigo);
                     }
 
                     //var paramUpdate = new Dictionary<string, (object value, ParameterDirection direction, HanaDbType type)>
@@ -2290,6 +2459,17 @@ namespace MantenimientosPTM.Controllers
                     context.Clients.All.actualizarTablaMantenimientosCorrectivos(rolQueCambio);
 
                 // ✅ Todo OK
+                if (erroresDevolucion.Count > 0)
+                {
+                    jsonResponse.Status = "WARNING";
+                    jsonResponse.Message =
+                        $"La devolución {data.DocNum} SÍ se generó en SAP, pero NO se pudo registrar en la plataforma " +
+                        $"(artículo(s): {string.Join(", ", erroresDevolucion)}). " +
+                        "No vuelva a devolver estos artículos: avise a sistemas para conciliar el movimiento.";
+                    jsonResponse.Data = JsonConvert.SerializeObject(data);
+                    return Json(jsonResponse, JsonRequestBehavior.AllowGet);
+                }
+
                 jsonResponse.Status = "OK";
                 jsonResponse.Message = "Devolución de mercancía generada correctamente en SAP.";
                 jsonResponse.Data = JsonConvert.SerializeObject(data);

@@ -390,6 +390,19 @@ namespace MantenimientosPTM
             }
         }
 
+        /// <summary>
+        /// Compara lo solicitado en la OT contra lo que YA salio de inventario en SAP
+        /// (OIGE/IGE1 por U_PDX_ORDEN_TRABAJO). Sirve para impedir una segunda salida
+        /// cuando un documento anterior no alcanzo a registrarse en la plataforma.
+        /// </summary>
+        public string GCValidarSurtidoSAP
+        {
+            get
+            {
+                return $"{ConfigurationManager.AppSettings["Database"]}.\"SpPdxMTTOValidarSurtidoSAP\"";
+            }
+        }
+
         public string GCInsertarSolicitudRefaccion
         {
             get

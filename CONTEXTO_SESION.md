@@ -1,6 +1,6 @@
 ﻿# Contexto de sesión — MantenimientosPTM
 
-**Fecha:** 02/12/2026 (última sesión: 01/12/2026, ver sección 51)  
+**Fecha:** 02/12/2026 (última sesión: 02/12/2026, ver sección 52)  
 **Repositorio:** `C:\Paradox\DEVELOPMENT\MantenimientosPTM`
 
 ---
@@ -2680,4 +2680,49 @@ Se generaron refacciones reales con el tecnico `p1tecmantto1@ptm.com` sobre `OTM
 - **TEST:** SQL aplicado por el usuario; JS + vista publicados. Validado en portal.
 - **PTM:** script listo en `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261201_REFACCIONES_NO_SURTIDO_PTM_2022_FINAL.sql`, **sin aplicar** (produccion, solo consulta). Al publicar: 3 JS + vista + DLL (el controller tambien aplica a produccion).
 - **Bandejas:** `SCRIPTJS_MIGRACION_RAPIDA/{TEST_JUNIO_2026,PTM_2022_FINAL}` con los 3 JS y `VIEWS_MIGRACION_RAPIDA/{...}` con `SolicitudRefacciones.cshtml`.
+- **Sin push** hasta que el usuario lo autorice.
+
+---
+
+## 52. Sesion 02/12/2026 - Refacciones: abreviatura (Pager), salida duplicada y conciliacion OTMC-065
+
+### A. Reporte del usuario
+
+En las **salidas de inventario** el comentario llevaba el folio de la OT y no el de la salida; el campo U_EMPLEADO / Reference2 traia **a veces la abreviatura** (DMAN, ATA1) y **a veces el nombre completo** ("MARTIN ENRIQUE VALDIVIA GODINEZ"). En OTMC-065 (planta 1) SAP tenia **dos** salidas del mismo articulo (43000000016, 1 pza): DocNum **10244201** (DocEntry 141496, 19/11 17:15) y **10244209** (DocEntry 141513, 20/11 12:11). La plataforma seguia en **Pendiente / 1 pendiente**, sin habilitar la devolucion, asi que se podia dar una tercera salida.
+
+### B. Causa raiz (un solo defecto)
+
+- Los selects de **Entrega** y **Recibe** armaban la opcion con IDENTIFICADOR || NOMBRE_COMPLETO. IDENTIFICADOR es el campo **Pager de OHEM**; el empleado que recibia no lo tenia, asi que viajaba el nombre completo (31 caracteres).
+- El INSERT del movimiento fallaba: string is too long: Length of input string(31) is longer than defined(30) (P_RECIBE NVARCHAR(30) en SpPdxMTTOInsertMovimientoAlmacen). Evidencia textual en LOGS/LogSolicitudCompra.txt20261119.log20261119.log (17:15:51) y LOGS/LogSolicitudCompra.txt20261120.log (12:12:00): *"Se registró la salida ... folio: 10244201/10244209, pero no fue posible registrar el movimiento..."*. 1 caso por dia, ambos de OTMC-065.
+- AlmacenController.GenerarSalidaMercancia **solo logueaba** el error y respondia OK: el portal decia "Salida generada correctamente", la solicitud quedaba Pendiente y el almacen volvia a surtir.
+- El 400 de esos intentos previos (17:15:32 y 12:09:51) fue otra cosa: -10 La cantidad recae en un inventario negativo sobre el FUSIBLE 43000000495 (3 pz). Por eso reintentaron solo con el contactor y ahi se duplico.
+- El boton de devolucion no se habilita porque SpPdxMTTOGetSalidasPorOT lee PdxMTTOMovimientosAlmacen: sin movimiento no hay nada que devolver (sintoma, no causa).
+
+### C. Decisiones del usuario
+
+1. **Abreviatura:** opcion **(c)** — se exige el campo Pager y se **bloquea** la salida con mensaje claro (obligar a capturarlo).
+2. **Comentarios:** llevan **folio de la salida** y **folio de la OT**.
+3. **OTMC-065:** se **conciliar** los 2 movimientos y el excedente se **devuelve por el portal**.
+
+### D. Cambios aplicados
+
+- **JS solicitud_refacciones_refactor.js:**
+  - El alue de los selects es **solo la abreviatura**; sin Pager se marca "— sin abreviatura en SAP" y se usa data-abreviatura="0".
+  - _guardarVale y guardarDevolucion: bloquean con mensaje si entrega/recibe no tiene abreviatura y validan que la cantidad a entregar no exceda lo pendiente.
+  - postCreateSalidaMercancia / postEntradaDevolucionMercancia: si la respuesta no es OK pero trae folio (WARNING) refrescan el listado.
+- **AlmacenController:**
+  - GenerarSalidaMercancia y GenerarDevolucionMercancia validan abreviatura no vacia y <=30.
+  - Si el INSERT del movimiento falla: respuesta **WARNING** con el folio y **no** libera la OT (antes OK).
+  - GenerarSalidaMercancia: **candado** SpPdxMTTOValidarSurtidoSAP antes de crear el documento.
+- **LogicaAlmacen.CrearSalidaMercanciaAsync:** comentarios OT + Solicitud(es); JournalMemo sin repetir la OT como solicitud; nuevo PATCH a InventoryGenExits(DocEntry) para agregar Folio salida: {DocNum} (si falla, solo log: no invalida la salida).
+- **SQL nuevo:** SpPdxMTTOValidarSurtidoSAP(P_ORDEN_TRABAJO) (3 result sets: salidas en SAP por articulo, devoluciones en plataforma, solicitado en la OT).
+- **SQL conciliacion:** registra las salidas de SAP sin movimiento (fecha, cantidades y centro de costos del documento; abreviaturas de IGE1 recortadas a 30), marca Atendida lo cubierto y deja respaldo TMP_BAK_MOVS_OTMC065_20261202. Trae el barrido de lectura para otros casos.
+
+### E. Estado y pendientes
+
+- **Compilacion:** MSBuild OK (solo el warning preexistente de EmailService.cs). 
+ode --check OK en el JS.
+- **Sin aplicar:** scripts en PENDIENTES/{TEST_JUNIO_2026,PTM_2022_FINAL}/ALMACEN/ (20261202_*). En PTM es produccion: la conciliacion requiere autorizacion.
+- **Sin publicar:** falta DLL + solicitud_refacciones_refactor.js (copias en SCRIPTJS_MIGRACION_RAPIDA/{TEST_JUNIO_2026,PTM_2022_FINAL}).
+- **Prueba pendiente en portal** (:8081): vale con empleado sin Pager (debe bloquear), vale normal (debe grabar abreviatura y comentarios con folio) y segundo intento de salida sobre el mismo articulo (debe bloquear).
 - **Sin push** hasta que el usuario lo autorice.
