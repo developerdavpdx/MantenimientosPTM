@@ -15,7 +15,8 @@
 --  habilitaba, permitiendo una tercera salida.
 --
 --  QUÉ HACE (re-ejecutable: no duplica si el movimiento ya existe)
---   1) Respalda en TMP_BAK_MOVS_OTMC065_20261202 los movimientos actuales
+--   1) (Opcional) respaldo en TMP_BAK_MOVS_OTMC065_20261202 — para OTMC-065 no
+--      hay nada que respaldar, ver nota del paso 0.
 --      (si la tabla ya existe de una corrida previa, se reemplaza).
 --   2) Inserta un movimiento SALIDA por cada salida de SAP de la OT que no
 --      tenga registro en la plataforma. Toma del propio documento de SAP:
@@ -33,28 +34,28 @@
 --  ROLLBACK
 --   DELETE FROM "PTM_2022_FINAL"."PdxMTTOMovimientosAlmacen"
 --    WHERE "COMENTARIOS" LIKE 'CONCILIACION 2026-12-02%';
---   (o restaurar desde TMP_BAK_MOVS_OTMC065_20261202)
+--   (si se creo el respaldo opcional, restaurar desde TMP_BAK_MOVS_OTMC065_20261202)
 -- ============================================================================
 
 -- ---------------------------------------------------------------------------
--- 0) Respaldo de los movimientos de las solicitudes de la OT
---    (se reemplaza si ya existe de una corrida anterior)
---    Si este bloque marcara error, se puede omitir: solo es respaldo.
+-- 0) Respaldo (OPCIONAL)
+--    La tabla TMP_BAK_MOVS_OTMC065_20261202 pudo quedar creada en un intento
+--    anterior. Si es asi, borrala tu antes de correr esto:
+--        DROP TABLE "PTM_2022_FINAL"."TMP_BAK_MOVS_OTMC065_20261202";
+--    (si marca "no existe" no importa, sigue con el script).
+--    OJO: para OTMC-065 NO hay movimientos que respaldar; se concilia
+--    justamente porque nunca se grabaron. Por eso el respaldo es opcional y
+--    el rollback del script queda documentado mas abajo (DELETE por COMENTARIOS).
 -- ---------------------------------------------------------------------------
-DO BEGIN
-    DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN END;
-    DROP TABLE "PTM_2022_FINAL"."TMP_BAK_MOVS_OTMC065_20261202";
-END;
-
-CREATE TABLE "PTM_2022_FINAL"."TMP_BAK_MOVS_OTMC065_20261202" AS
-(
-    SELECT * FROM "PTM_2022_FINAL"."PdxMTTOMovimientosAlmacen"
-    WHERE "ID_SOLICITUD" IN (
-        SELECT "ID_SOLICITUD"
-        FROM "PTM_2022_FINAL"."PdxMTTOMPSolicitudRefacciones"
-        WHERE "ORDEN_TRABAJO" = 'OTMC-065'
-    )
-);
+-- CREATE TABLE "PTM_2022_FINAL"."TMP_BAK_MOVS_OTMC065_20261202" AS
+-- (
+--     SELECT * FROM "PTM_2022_FINAL"."PdxMTTOMovimientosAlmacen"
+--     WHERE "ID_SOLICITUD" IN (
+--         SELECT "ID_SOLICITUD"
+--         FROM "PTM_2022_FINAL"."PdxMTTOMPSolicitudRefacciones"
+--         WHERE "ORDEN_TRABAJO" = 'OTMC-065'
+--     )
+-- );
 
 -- ---------------------------------------------------------------------------
 -- 1) Salidas de SAP de la OT que no tienen movimiento en la plataforma
