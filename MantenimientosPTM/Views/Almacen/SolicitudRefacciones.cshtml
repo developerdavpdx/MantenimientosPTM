@@ -2,7 +2,7 @@
     ViewBag.Title = "Solicitudes de Refacciones";
 }
 
-<link href="~/Content/SolicitudRefacciones.css" rel="stylesheet" />
+<link href="~/Content/SolicitudRefacciones.css?v=@System.IO.File.GetLastWriteTime(HttpContext.Current.Server.MapPath("~/Content/SolicitudRefacciones.css")).Ticks" rel="stylesheet" />
 
 <!-- ══════════════════════════════════════════════
      CARD PRINCIPAL

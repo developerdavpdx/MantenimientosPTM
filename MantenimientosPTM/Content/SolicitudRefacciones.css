@@ -385,6 +385,23 @@
     background-color: #fd7e14 !important;
 }
 
+/* Estatus del listado: colores EXPLICITOS.
+   Ojo: este tema no define --bs-secondary-rgb, asi que bg-secondary queda
+   transparente y el badge blanco se vuelve invisible. */
+.badge-nosurtido {
+    background-color: #495057 !important; /* gris oscuro */
+    color: #ffffff !important;
+    border: 1px solid #343a40;
+    opacity: 1 !important;
+}
+
+.badge-devuelta {
+    background-color: #adb5bd !important; /* gris claro */
+    color: #212529 !important;
+    border: 1px solid #8c959d;
+    opacity: 1 !important;
+}
+
 .fila-cantidad-invalida {
     background-color: #f8d7da !important;
     border: 2px solid #f5c6cb !important;

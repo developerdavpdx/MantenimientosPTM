@@ -3587,8 +3587,8 @@ class SolicitudManager {
             'Pendiente': { icon: 'hourglass-split', color: 'bg-warning text-dark' },  // 🆕
             'Parcial': { icon: 'circle-half', color: 'bg-orange text-dark' },         // 🆕 neto incompleto
             'Atendida': { icon: 'check-circle-fill', color: 'btn-ptm-mid' },  // 🆕
-            'No surtido': { icon: 'slash-circle-fill', color: 'bg-secondary' },       // 🆕
-            'Devuelta': { icon: 'arrow-return-left', color: 'bg-secondary' },         // 🆕
+            'No surtido': { icon: 'slash-circle-fill', color: 'badge-nosurtido' },    // 🆕 (bg-secondary no existe en el tema)
+            'Devuelta': { icon: 'arrow-return-left', color: 'badge-devuelta' },       // 🆕
             'Cancelado': { icon: 'x-circle-fill', color: 'btn-ptm-danger' },  // 🆕
             'En Compra': { icon: 'cart-check-fill', color: 'btn-ptm-mid' },  // 🆕
         };
@@ -3621,7 +3621,9 @@ class SolicitudManager {
             if (partes.length > 1) tooltip = `${total} refacciones: ${partes.join(' · ')}`;
         }
 
-        const titleAttr = tooltip ? ` title="${tooltip}"` : '';
+        const titleAttr = tooltip
+            ? ` data-bs-toggle="tooltip" data-bs-placement="top" data-bs-custom-class="custom-tooltip" data-bs-title="${tooltip.replace(/"/g, '&quot;')}"`
+            : '';
         return `<span class="badge ${cfg.color} badge-custom"${titleAttr}><i class="bi bi-${cfg.icon} me-1"></i>${data}${contador}</span>`;
     }
 
