@@ -2826,3 +2826,18 @@ ode --check OK.
 
 - **Datos de prueba en TEST (OTMC-010):** 2 refacciones nuevas (cintas), salidas 10237007 / 10237008 / 10237009 y devolucion 10056923. El neto queda completo (CANELA 2/2, AISLAR 1/1) y la OT en Liberado.
 - **Export de ONPREMISE (regla seccion 53): actualizado para TEST** con los 6 create.sql (GetBalanceOT, ActualizarSolicitudRefaccion, UpdateEstatusSolicitud, ActualizaMC, ActualizaMP, ConsultaSolicitudesRefaccionesMP) y el SP nuevo SpPdxMTTOValidarSurtidoSAP.
+
+### E. Ajustes del reporte de QA (02/12/2026, tarde)
+
+QA-EXPLORADOR reviso el modulo en :8081 y encontro 2 defectos altos (preexistentes) y varios medios. **Paquete aplicado:**
+
+- **ALTA - vale con solicitante/nomina mezclados:** el listado agregaba por separado MAX(NOMBRE_EMPLEADO) y MAX(NUMERO_EMPLEADO); en OTMP-008 (6 lineas de Victor + 3 de Emma) el vale mostraba el nombre de EMMA con la nomina 2904. **Fix:** ROW_NUMBER() por OT (fecha desc) y los 4 campos (NOMBRE, NUMERO, DEPARTAMENTO, USUARIO_SOLICITA) se toman del renglon 1 -> siempre de la misma solicitud (la mas reciente). Script 20261202_ALMACEN_SOLICITANTE_COHERENTE_<schema>.sql.
+- **ALTA - "Firma Autoriza" vacia (OTMP-088):** A."U_Pdx_Nw_Planta" puede ser NULL y el modelo EmpleadoRol.Planta era int no nullable -> Json.NET tronaba y el select quedaba en "Sin autorizador disponible" (salida y devolucion bloqueadas). **Fix:** int? Planta.
+- **MEDIA - cantidad a entregar precargada de mas:** el input usaba la surtida bruta (alue) mientras el tope era el pendiente. **Fix:** alue = cantidadPendiente.
+- **MEDIA - "Guardar Vale" visible sin renglones entregables:** hayPendiente no descontaba la devolucion total. **Fix:** el boton (y el masivo) se evaluan sobre los checkbox realmente habilitados.
+- **MEDIA - "No surtir"/"Cambiar refaccion" solo con clase CSS:** seguian clickeables y abrian confirmaciones con OT #undefined. **Fix:** disabled real + guardas en los handlers.
+- **MEDIA - devolucion sin tope validado:** **Fix en front** (compara contra el max del input) y **en servidor** (ValidarDevolucionContraMovimientos contra salidas - devoluciones antes de crear la entrada en SAP).
+- **MEDIA - "Limpiar" mezclaba plantas:** borraba la planta (combo de solo lectura) y las fechas. **Fix:** conserva la planta del usuario y repone el mes actual.
+- **Bajos (solo documentados):** doble peticion de GetEmpleadosAlmacenPorRol al abrir el vale, id="alertContainer" duplicado en _Layout, y el warning unload de jQuery (ajeno).
+
+**Publicacion:** DLL (por int? Planta + validacion de devolucion) + solicitud_refacciones_refactor.js + SolicitudRefacciones.css + SolicitudRefacciones.cshtml (cache-busting del CSS) + el script SQL nuevo del solicitante coherente.

@@ -1128,7 +1128,7 @@ namespace MantenimientosPTM
             public string Departamento { get; set; }
 
             [JsonProperty("PLANTA")]
-            public int Planta { get; set; }
+            public int? Planta { get; set; }   // puede venir NULL (gerente sin U_Pdx_Nw_Planta)
 
             [JsonProperty("USUARIO_WEB")]
             public string UsuarioWeb { get; set; }

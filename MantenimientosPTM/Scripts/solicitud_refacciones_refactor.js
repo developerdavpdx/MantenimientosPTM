@@ -93,10 +93,24 @@ class SolicitudRefaccionesApp {
         // ✅ Botón Limpiar
         $('#btnLimpiarFiltros').on('click', () => {
             $('#FiltroOrdenTrabajo').val('');
-            $('#FiltroFechaInicio').val('');
-            $('#FiltroFechaFin').val('');
-            $('#FiltroPlanta').val('');
             $('#FiltroNivelUrgencia').val('');
+
+            // La planta del combo es de SOLO LECTURA (es la del usuario): al limpiar
+            // se conserva, si no el listado mostraba OTs de otra planta.
+            const plantaUsuario = (this.datos_usuario && this.datos_usuario[0])
+                ? String(this.datos_usuario[0].PLANTA || '')
+                : '';
+            if (plantaUsuario) $('#FiltroPlanta').val(plantaUsuario);
+
+            // Reponer el mes actual (el servidor usa el mes actual si las fechas van vacías,
+            // pero el usuario no lo veía y no entendía por qué no aparecía una OT vieja).
+            const hoy = new Date();
+            const primero = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+            const ultimo = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0);
+            const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            $('#FiltroFechaInicio').val(iso(primero));
+            $('#FiltroFechaFin').val(iso(ultimo));
+
             this._recargarDataTable();
         });
     }
@@ -124,8 +138,14 @@ class SolicitudRefaccionesApp {
         // ✅ Botón de cambiar refacción (CORREGIDO - sin window.window)
         $(document).on('click', '.btn-change-ref', (e) => {
             e.preventDefault();
-            self.solicitudManager.IdSolicitudR = $(e.currentTarget).data('idsolicitud');
-            self.solicitudManager.OrdenTrabajo = $(e.currentTarget).data('ordentrabajo');
+            const $btn = $(e.currentTarget);
+
+            // Deshabilitado (completamente surtida o ya surtida parcialmente)
+            if ($btn.hasClass('disabled') || $btn.prop('disabled')) return;
+            if (!$btn.data('idsolicitud')) return;
+
+            self.solicitudManager.IdSolicitudR = $btn.data('idsolicitud');
+            self.solicitudManager.OrdenTrabajo = $btn.data('ordentrabajo');
             self.gestionArticulosMP.articulosAgregados = [];
             $("#bodyArticulosRefaccionMP").empty();
             $("#solicitarRefAlmModal").modal("show");
@@ -134,9 +154,16 @@ class SolicitudRefaccionesApp {
         // ✅ Botón para marcar una refacción como NO SURTIDA (almacén)
         $(document).on('click', '.btn-no-surtir', (e) => {
             e.preventDefault();
-            self.solicitudManager.IdSolicitudR = $(e.currentTarget).data('idsolicitud');
-            self.solicitudManager.OrdenTrabajo = $(e.currentTarget).data('ordentrabajo');
-            self.solicitudManager.Refaccion = $(e.currentTarget).data('nombrearticulo');
+            const $btn = $(e.currentTarget);
+
+            // El botón puede venir deshabilitado (surtida/devuelta/cancelada): no hacer nada
+            if ($btn.hasClass('disabled') || $btn.prop('disabled')) return;
+            const idSolicitud = $btn.data('idsolicitud');
+            if (!idSolicitud) return;
+
+            self.solicitudManager.IdSolicitudR = idSolicitud;
+            self.solicitudManager.OrdenTrabajo = $btn.data('ordentrabajo');
+            self.solicitudManager.Refaccion = $btn.data('nombrearticulo');
             self.solicitudManager.marcarNoSurtido();
         });
 
@@ -814,6 +841,8 @@ class SolicitudRefaccionesApp {
                 return;
             }
 
+            let valido = true;
+
             $('#bodyArticulosDevolucion tr').each(function () {
                 const $row = $(this);
                 const $chk = $row.find('.chk-articulo-devolucion');
@@ -831,10 +860,22 @@ class SolicitudRefaccionesApp {
                 const cantidadSolicitada = parseInt($input.data('cantidadsolicitada') || 0, 10);
                 const cantidadSurtida = parseInt($input.data('cantidadsurtidabruta') || 0, 10);
                 const cantidadDevolver = parseInt($input.val() || 0, 10);
+                const maxDevolver = parseInt($input.attr('max') || 0, 10);
                 const departamento = ($input.data('departamento') || '').toString();
                 const proceso = ($input.data('proceso') || '').toString();
                 const gastos = ($input.data('gastos') || '').toString();
                 const cedis = ($input.data('cedis') || '').toString();
+
+                // ✅ No se puede devolver más de lo disponible (surtido - ya devuelto)
+                if (cantidadDevolver > maxDevolver) {
+                    AlertManager.mostrar(
+                        `No se puede devolver ${cantidadDevolver} pza(s) de ${codigo}: solo hay ${maxDevolver} disponible(s) para devolver.`,
+                        'warning',
+                        'alertDevolucionContainer'
+                    );
+                    valido = false;
+                    return false;
+                }
 
                 items.push({
                     IdSolicitud: idSolicitud,
@@ -850,6 +891,8 @@ class SolicitudRefaccionesApp {
                     Cedis: cedis
                 });
             });
+
+            if (!valido) return;
 
             if (items.length === 0) {
                 AlertManager.mostrar('Debes seleccionar al menos un artículo para devolver.', 'warning', 'alertDevolucionContainer');
@@ -1980,18 +2023,19 @@ class SolicitudManager {
             let botonesAccion;
 
             if (noEditable) {
-                // Completamente surtido o cancelado: ambos deshabilitados
+                // Completamente surtido, devuelto o cancelado: ambos REALMENTE deshabilitados
+                // (solo con la clase CSS seguían siendo clickeables).
                 botonesAccion = `
-            <button class="btn btn-sm btn-ptm-edit btn-no-surtir disabled" title="No surtir (no disponible)">
+            <button class="btn btn-sm btn-ptm-edit btn-no-surtir disabled" disabled title="No surtir (no disponible)">
                 <i class="bi bi-slash-circle fs-6"></i>
             </button>
-            <button class="btn btn-sm btn-ptm-edit btn-change-ref disabled">
+            <button class="btn btn-sm btn-ptm-edit btn-change-ref disabled" disabled title="Cambiar refacción (no disponible)">
                 <i class="bi bi-arrow-repeat fs-6"></i>
             </button>`;
             } else {
                 // Editable: btn-no-surtir siempre activo, btn-change solo si NO se ha surtido nada aún
                 const changeBtnHtml = yaSeInicioSurtido
-                    ? `<button class="btn btn-sm btn-ptm-edit btn-change-ref disabled"
+                    ? `<button class="btn btn-sm btn-ptm-edit btn-change-ref disabled" disabled
                            data-bs-toggle="tooltip"
                            title="No se puede cambiar: ya se surtió al menos una pieza">
                        <i class="bi bi-arrow-repeat fs-6"></i>
@@ -2099,7 +2143,7 @@ class SolicitudManager {
                 <td class="text-center align-middle">
                     <input type="number" min="1" max="${cantidadPendiente || maxStock}"
                            class="form-control form-control-sm text-center fw-bold cantidadEditable" ${noEditable ? 'disabled' : ''}
-                           value="${noEditable ? 0 : CantidadSurtida}"
+                           value="${noEditable ? 0 : cantidadPendiente}"
                            data-stock="${art.STOCK || 0}"
                            data-min="${minStock}"
                            data-max="${maxStock}"
@@ -2152,10 +2196,16 @@ class SolicitudManager {
         `);
         });
 
-        // ✅ Ocultar botón solo si NO hay pendiente
-        if (!hayPendiente) {
+        // ✅ Ocultar botón si NO hay NINGÚN renglón realmente entregable.
+        //    Antes se usaba `hayPendiente` (que no descuenta la devolución total), así que
+        //    en OTs con todo devuelto el botón quedaba visible aunque no hubiera nada que entregar.
+        const hayRenglonesEntregables = $('#bodyArticulosSalida .chk-articuloSalida')
+            .filter(function () { return !this.disabled; }).length > 0;
+
+        if (!hayRenglonesEntregables) {
             $("#btnGuardarVale").addClass("d-none");
             $("#chkSelAllArticulos").prop('disabled', true);
+            $("#btnNoSurtirSeleccionadas").prop('disabled', true);
             $("#solicitante").prop('disabled', true);
             $("#numEmpleado").prop('disabled', true);
             $("#area").prop('disabled', true);
@@ -2164,6 +2214,7 @@ class SolicitudManager {
         } else {
             $("#btnGuardarVale").removeClass("d-none");
             $("#chkSelAllArticulos").prop('disabled', false);
+            $("#btnNoSurtirSeleccionadas").prop('disabled', false);
             $("#solicitante").prop('disabled', false);
             $("#numEmpleado").prop('disabled', false);
             $("#area").prop('disabled', false);

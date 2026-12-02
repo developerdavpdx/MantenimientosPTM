@@ -2137,6 +2137,73 @@ namespace MantenimientosPTM.Controllers
             }
         }
 
+        /// <summary>
+        /// Valida que lo que se quiere devolver no exceda lo disponible en la plataforma
+        /// (salidas registradas - devoluciones ya registradas) para cada solicitud.
+        /// Es el mismo tope que muestra el modal; el servidor lo vuelve a validar antes
+        /// de crear la entrada en SAP.
+        /// Devuelve el mensaje de bloqueo o cadena vacía.
+        /// </summary>
+        private string ValidarDevolucionContraMovimientos(DevolucionMercanciaRequest payload)
+        {
+            try
+            {
+                if (payload?.Articulos == null || payload.Articulos.Count == 0) return string.Empty;
+
+                var parametros = new Dictionary<string, (object value, ParameterDirection direction, HanaDbType type)>
+                {
+                    { "P_ORDEN_TRABAJO", (payload.OrdenTrabajo, ParameterDirection.Input, HanaDbType.NVarChar) }
+                };
+
+                var res = Logic.GlobalCommands.ExecuteProcedureHanaAuto(Logic.AD.GCGetSalidasPorOrdenTrabajo, parametros);
+
+                if (string.IsNullOrWhiteSpace(res.JsonResult) ||
+                    res.JsonResult.Contains("Error") || res.JsonResult.Contains("ERROR"))
+                {
+                    log.Warn($"⚠️ No se pudo validar el disponible para devolver de {payload.OrdenTrabajo}: {res.JsonResult}");
+                    return string.Empty;
+                }
+
+                var filas = JsonConvert.DeserializeObject<List<Dictionary<string, object>>>(res.JsonResult);
+                if (filas == null || filas.Count == 0) return string.Empty;
+
+                foreach (var articulo in payload.Articulos)
+                {
+                    var deSolicitud = filas
+                        .Where(f => Convert.ToInt32(f["ID_SOLICITUD"]) == articulo.IdSolicitud)
+                        .ToList();
+
+                    if (deSolicitud.Count == 0) continue;
+
+                    decimal salida = deSolicitud
+                        .Sum(f => Convert.ToDecimal(f["CANTIDAD_SALIDA"] ?? 0));
+
+                    decimal devuelta = deSolicitud
+                        .Select(f => Convert.ToDecimal(f["CANTIDAD_DEVUELTA"] ?? 0))
+                        .DefaultIfEmpty(0m).Max();
+
+                    decimal disponible = salida - devuelta;
+
+                    if (articulo.CantidadDevolver > disponible)
+                    {
+                        log.Warn($"⛔ Devolución bloqueada — OT {payload.OrdenTrabajo} artículo {articulo.Codigo}: " +
+                                 $"intenta {articulo.CantidadDevolver} y solo hay {disponible} disponible(s).");
+
+                        return $"No se puede devolver {articulo.CantidadDevolver} pza(s) de {articulo.Codigo}: " +
+                               $"solo hay {disponible:0.##} disponible(s) para devolver en esa solicitud " +
+                               $"(salieron {salida:0.##} y ya se devolvieron {devuelta:0.##}).";
+                    }
+                }
+
+                return string.Empty;
+            }
+            catch (Exception ex)
+            {
+                log.Error($"❌ Excepción al validar el disponible para devolver de {payload?.OrdenTrabajo}: {ex.Message}");
+                return string.Empty;
+            }
+        }
+
         [HttpPost]
         public async Task<JsonResult> EnviarAutorizacionSalida(AccesoDatosAlmacen.SalidasMercanciaRequest paylaod)
         {
@@ -2313,6 +2380,15 @@ namespace MantenimientosPTM.Controllers
                     jsonResponse.Status = "ERROR";
                     jsonResponse.Message = "La abreviatura de quien entrega o recibe excede 30 caracteres. " +
                                            "Revise el campo Pager del empleado en SAP.";
+                    return Json(jsonResponse, JsonRequestBehavior.AllowGet);
+                }
+
+                // ✅ No se puede devolver más de lo que realmente salió y sigue sin devolverse
+                var bloqueoDevolucion = ValidarDevolucionContraMovimientos(payload);
+                if (!string.IsNullOrWhiteSpace(bloqueoDevolucion))
+                {
+                    jsonResponse.Status = "ERROR";
+                    jsonResponse.Message = bloqueoDevolucion;
                     return Json(jsonResponse, JsonRequestBehavior.AllowGet);
                 }
 
