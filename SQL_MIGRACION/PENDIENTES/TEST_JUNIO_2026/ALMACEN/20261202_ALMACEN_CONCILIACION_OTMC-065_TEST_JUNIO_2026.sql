@@ -4,27 +4,31 @@
 --  Fecha: 2026-12-02
 --
 --  CASO
---  La OTMC-065 tiene en SAP DOS salidas del artículo 43000000016
+--  La OTMC-065 (produccion) tiene en SAP DOS salidas del articulo 43000000016
 --  (CONTACTOR MAGNETICO LC1D25F7, solicitado 1 pza):
 --      DocNum 10244201 / DocEntry 141496  (19/11/2026 17:15)
 --      DocNum 10244209 / DocEntry 141513  (20/11/2026 12:11)
---  Ninguna se registró en PdxMTTOMovimientosAlmacen porque el INSERT falló:
+--  Ninguna se registro en PdxMTTOMovimientosAlmacen porque el INSERT fallo:
 --      "string is too long: Length of input string(31) is longer than defined(30):
 --       'MARTÍN ENRIQUE VALDIVIA GODINEZ'"
---  Por eso la solicitud seguía "Pendiente" y el botón de devolución no se
+--  Por eso la solicitud seguia "Pendiente" y el boton de devolucion no se
 --  habilitaba, permitiendo una tercera salida.
 --
 --  QUÉ HACE (re-ejecutable: no duplica si el movimiento ya existe)
---   1) Respalda en TMP_BAK_MOVS_OTMC065_20261202 los movimientos actuales.
+--   1) Respalda en TMP_BAK_MOVS_OTMC065_20261202 los movimientos actuales
+--      (si la tabla ya existe de una corrida previa, se reemplaza).
 --   2) Inserta un movimiento SALIDA por cada salida de SAP de la OT que no
 --      tenga registro en la plataforma. Toma del propio documento de SAP:
---      fecha, cantidades, centro de costos y las abreviaturas del empleado.
+--      fecha, cantidad, dimensiones (OcrCode..OcrCode4) y las abreviaturas.
 --      NOTA: RECIBE se guarda con el texto que trae SAP recortado a 30
---      caracteres, porque en ese momento el empleado no tenía abreviatura
+--      caracteres, porque en ese momento el empleado no tenia abreviatura
 --      (campo Pager). No se inventa el dato.
---   3) Marca "Atendida" la solicitud que ya quedó cubierta.
---   4) Verificación: la solicitud del contactor debe mostrar SURTIDO = 2 sobre
---      una solicitada de 1 (excedente que se devuelve desde el portal).
+--   3) Marca "Atendida" la solicitud que ya quedo cubierta.
+--   4) Verificacion y barrido general (solo lectura).
+--
+--  NOTA: en TEST_JUNIO_2026 la OTMC-065 no tiene solicitudes de refacciones
+--  (el caso real es de produccion). El script no hace nada ahi, pero se deja
+--  para poder conciliar cualquier OT que se indique.
 --
 --  ROLLBACK
 --   DELETE FROM "TEST_JUNIO_2026"."PdxMTTOMovimientosAlmacen"
@@ -34,7 +38,14 @@
 
 -- ---------------------------------------------------------------------------
 -- 0) Respaldo de los movimientos de las solicitudes de la OT
+--    (se reemplaza si ya existe de una corrida anterior)
+--    Si este bloque marcara error, se puede omitir: solo es respaldo.
 -- ---------------------------------------------------------------------------
+DO BEGIN
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN END;
+    DROP TABLE "TEST_JUNIO_2026"."TMP_BAK_MOVS_OTMC065_20261202";
+END;
+
 CREATE TABLE "TEST_JUNIO_2026"."TMP_BAK_MOVS_OTMC065_20261202" AS
 (
     SELECT * FROM "TEST_JUNIO_2026"."PdxMTTOMovimientosAlmacen"
@@ -67,10 +78,10 @@ SELECT
     LEFT(TRIM(IFNULL(I."U_ALMACENISTA", '')), 30),
     LEFT(TRIM(IFNULL(I."U_EMPLEADO", '')), 30),
     H."DocDate",
-    LEFT(IFNULL(I."CostingCode", ''), 100),
-    LEFT(IFNULL(I."CostingCode2", ''), 10),
-    LEFT(IFNULL(I."CostingCode3", ''), 10),
-    LEFT(IFNULL(I."CostingCode4", ''), 10),
+    LEFT(IFNULL(I."OcrCode", ''), 100),
+    LEFT(IFNULL(I."OcrCode2", ''), 10),
+    LEFT(IFNULL(I."OcrCode3", ''), 10),
+    LEFT(IFNULL(I."OcrCode4", ''), 10),
     I."Quantity",
     1,
     'CONCILIACION 2026-12-02: salida registrada desde SAP (la original no se pudo grabar por longitud de RECIBE)'
@@ -91,7 +102,7 @@ LEFT JOIN "TEST_JUNIO_2026"."OUDP" D
 
 WHERE H."U_PDX_ORDEN_TRABAJO" = 'OTMC-065'
 
-  -- Solo cuando el artículo tiene UNA sola solicitud en la OT (evita duplicar)
+  -- Solo cuando el articulo tiene UNA sola solicitud en la OT (evita duplicar)
   AND (SELECT COUNT(*)
        FROM "TEST_JUNIO_2026"."PdxMTTOMPSolicitudRefacciones" S2
        WHERE S2."ORDEN_TRABAJO" = 'OTMC-065'
@@ -109,7 +120,7 @@ WHERE H."U_PDX_ORDEN_TRABAJO" = 'OTMC-065'
   );
 
 -- ---------------------------------------------------------------------------
--- 2) Marcar "Atendida" la solicitud que ya quedó cubierta
+-- 2) Marcar "Atendida" la solicitud que ya quedo cubierta
 -- ---------------------------------------------------------------------------
 UPDATE "TEST_JUNIO_2026"."PdxMTTOMPSolicitudRefacciones" SR
 SET "ESTATUS" = 'Atendida'
@@ -121,9 +132,9 @@ WHERE SR."ORDEN_TRABAJO" = 'OTMC-065'
          AND IFNULL(M."ESTATUS", 1) = 1) >= SR."CANTIDAD";
 
 -- ---------------------------------------------------------------------------
--- 3) Verificación
+-- 3) Verificacion
 -- ---------------------------------------------------------------------------
--- 3.1 Solicitudes de la OT y cuánto tienen surtido
+-- 3.1 Solicitudes de la OT y cuanto tienen surtido
 SELECT
     SR."ID_SOLICITUD",
     SR."ORDEN_TRABAJO",
@@ -150,26 +161,29 @@ LEFT JOIN (
 
 WHERE SR."ORDEN_TRABAJO" = 'OTMC-065';
 
--- 3.2 Movimientos de la OT (deben aparecer los DocEntry 141496 y 141513)
-SELECT "ID_MOVIMIENTO", "ID_SOLICITUD", "TIPO", "DOCENTRY", "CANTIDAD_REAL",
+-- 3.2 Movimientos conciliados (deben aparecer los DocEntry 141496 y 141513)
+SELECT "ID_SOLICITUD", "TIPO", "DOCENTRY", "CANTIDAD_REAL",
        "RECIBE", "ENTREGA", "FECHA_INGRESO", "COMENTARIOS"
 FROM "TEST_JUNIO_2026"."PdxMTTOMovimientosAlmacen"
 WHERE "COMENTARIOS" LIKE 'CONCILIACION 2026-12-02%'
-ORDER BY "ID_MOVIMIENTO";
+ORDER BY "DOCENTRY";
 
 -- ---------------------------------------------------------------------------
--- 4) Barrido general (opcional, solo lectura): TODAS las salidas hechas por la
---    interfaz que no tienen movimiento registrado. Sirve para saber si hay más
---    casos como OTMC-065.
+-- 4) Barrido general (solo lectura): TODAS las salidas hechas por la interfaz
+--    que no tienen movimiento registrado. Sirve para saber si hay mas casos.
 -- ---------------------------------------------------------------------------
 SELECT H."DocEntry", H."DocNum", TO_VARCHAR(H."DocDate") AS "FECHA",
        L."ItemCode", L."Quantity", L."U_EMPLEADO",
        H."U_PDX_ORDEN_TRABAJO" AS "OT", H."Comments"
 FROM "TEST_JUNIO_2026"."OIGE" H
+
 INNER JOIN "TEST_JUNIO_2026"."IGE1" L
     ON L."DocEntry" = H."DocEntry"
+
 LEFT JOIN "TEST_JUNIO_2026"."PdxMTTOMovimientosAlmacen" M
     ON M."DOCENTRY" = H."DocEntry" AND M."TIPO" = 'SALIDA'
+
 WHERE H."U_PDX_ORDEN_TRABAJO" IS NOT NULL
-  AND M."ID_MOVIMIENTO" IS NULL
+  AND M."ID_SOLICITUD" IS NULL
+
 ORDER BY H."DocEntry" DESC;
