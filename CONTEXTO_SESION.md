@@ -2901,3 +2901,12 @@ QA-EXPLORADOR reviso de nuevo el modulo en :8081 con el paquete publicado. **Los
 - **Pendiente de publicar en PTM:** DLL + solicitud_refacciones_refactor.js + mantenimientos_correctivos_refactor.js + mantenimientos_preventivos_refactor.js + SolicitudRefacciones.css + SolicitudRefacciones.cshtml. Hasta entonces el listado no muestra los contadores nuevos (el modelo del DLL viejo los ignora) y no hay candado ni validaciones nuevas.
 - **Correccion del script de conciliacion:** se quito el bloque DO BEGIN ... END; del respaldo porque el cliente SQL lo pegaba con el CREATE TABLE y fallaba (syntax error near "CREATE"). El respaldo quedo como paso manual opcional.
 - **Oportunidad abierta (no confirmada):** override de TR/Neta/Scrap en filas NWSCALE — ver seccion 55.
+
+### Validacion en produccion (PTM :8083, solo lectura) - 02/12/2026
+
+- **Archivos servidos:** solicitud_refacciones_refactor.js y SolicitudRefacciones.css con la version nueva (contiene _marcarFilaNoSurtida, adge-nosurtido, adge-devuelta); la vista sirve el CSS y el JS con ?v=ticks.
+- **DLL activo:** el listado devuelve y pinta los contadores nuevos (prueba de que el modelo actualizado esta cargado).
+- **Listado (50 filas):** badges correctos y **con tooltip siempre**. Ejemplos reales: OTMP-174 "Pendiente 2/3" (2 pendientes · 1 no surtida); OTMP-075 "No surtido 1/4" (1 no surtida · 3 atendidas); OTMP-063 "Parcial 2/7" (2 parciales · 5 atendidas); OTMC-173 "Pendiente 1/6"; singulares como "1 refaccion: 1 atendida".
+- **Conciliacion OTMC-065 validada:** CONTACTOR MAGNETICO 43000000016 quedo **Atendida** (pendiente 0) y su historial muestra los dos folios de SAP **10244201 y 10244209**; el FUSIBLE 43000000495 sigue **Pendiente 3** (nunca salio, correcto). La OT se ve como "Pendiente 1/2" (1 pendiente + 1 atendida). El excedente de 1 pza del contactor ya se puede devolver desde el portal.
+- **Pendiente de ejercitar:** el candado SpPdxMTTOValidarSurtidoSAP (necesita una salida real) y las validaciones de abreviatura/devolucion (necesitan guardar).
+- **Nota de despliegue:** los archivos se copiaron en caliente (sin pp_offline). Funciono, pero es la practica a cambiar: ver propuesta de despliegue (aplicar pp_offline.htm + robocopy + warm-up, o blue-green).
