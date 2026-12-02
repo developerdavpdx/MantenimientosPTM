@@ -2947,3 +2947,10 @@ Cuando el usuario diga **"Actualiza el contexto por favor"**:
 ### D. Correccion del propio contexto
 
 - Se detectaron y repararon **5 lineas con caracteres de control** en este contexto: al escribirlo desde PowerShell con here-strings de comilla doble, los backticks se interpretaron como escapes (`` `b `` = backspace, `` `v `` = tab vertical, `` `a `` = alerta) y se comieron letras (`value` -> `alue`, `badge` -> `adge`, `app_offline` -> `pp_offline`). Queda la nota en `AGENTS.md` para usar here-strings de comilla simple.
+
+### E. Publicacion en PTM de los archivos web (02/12/2026)
+
+- El usuario publico en PTM los archivos web (copia en caliente). **Verificado por hash**: los tres JS servidos en `:8083` (`solicitud_refacciones_refactor.js`, `mantenimientos_correctivos_refactor.js`, `mantenimientos_preventivos_refactor.js`) y la CSS `SolicitudRefacciones.css` son **identicos al repo**; la vista sirve ambos con `?v=ticks`.
+- **Bandejas limpias:** se borraron `SCRIPTJS_MIGRACION_RAPIDA/{TEST_JUNIO_2026,PTM_2022_FINAL}`, `CSS_MIGRACION_RAPIDA/PTM_2022_FINAL` y `VIEWS_MIGRACION_RAPIDA/PTM_2022_FINAL` (todo publicado).
+- **Quedan** solo las copias de `DBADMIN` en las tres bandejas (esquema descartado); se pueden borrar cuando el usuario lo indique.
+- **Estado:** refacciones queda publicado y validado en TEST y en PTM. Pendiente de ejercitar en produccion (requiere guardar): candado de salida duplicada y validaciones de abreviatura / devolucion.
