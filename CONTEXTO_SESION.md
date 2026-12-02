@@ -2726,3 +2726,10 @@ ode --check OK en el JS.
 - **Sin publicar:** falta DLL + solicitud_refacciones_refactor.js (copias en SCRIPTJS_MIGRACION_RAPIDA/{TEST_JUNIO_2026,PTM_2022_FINAL}).
 - **Prueba pendiente en portal** (:8081): vale con empleado sin Pager (debe bloquear), vale normal (debe grabar abreviatura y comentarios con folio) y segundo intento de salida sobre el mismo articulo (debe bloquear).
 - **Sin push** hasta que el usuario lo autorice.
+
+### F. Fuente de definiciones de BD (nueva)
+
+- El usuario dejo el export de HANA Studio en `C:\Paradox\PTM\DEVELOPMENT\HANA CLOUD\ONPREMISE` (`PROCEDURES SCHEMA <schema>` y `TABLES SCHEMA <schema>`, con datos en BINARY). Se usa **antes** de escribir SQL: ahi estan las firmas y el ancho real de las columnas.
+- Con eso se confirmo que `SpPdxMTTOGetEmpleadosAlmacenPorRol` devuelve `IDENTIFICADOR = IFNULL(OHEM."pager", '')` (en los 3 roles), y el DDL de `PdxMTTOMovimientosAlmacen`: PK `ID_ALMACEN` (identity), `RECIBE`/`ENTREGA` NVARCHAR(30), `DEPT` NVARCHAR(30), `COMENTARIOS` NVARCHAR(500).
+- Corregido el script de conciliacion con esos datos: dimensiones de `IGE1` son `OcrCode`..`OcrCode4` (no `CostingCode`), la existencia se valida por `DOCENTRY`/`ID_SOLICITUD` (no existe `ID_MOVIMIENTO`) y el respaldo es re-ejecutable (`DO` + `DROP` con manejador).
+- En `TEST_JUNIO_2026` la `OTMC-065` **no tiene solicitudes** de refacciones (0 filas): el caso real es de PTM, ahi se corre la conciliacion.

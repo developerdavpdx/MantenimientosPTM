@@ -31,6 +31,14 @@
 - Esquema pruebas (QA): `TEST_JUNIO_2026`
 - Esquema producción: `PTM_2022_FINAL`
 
+### Definiciones reales (sin acceso al Studio)
+
+- **Respaldo on-premise:** `C:\Paradox\PTM\DEVELOPMENT\HANA CLOUD\ONPREMISE` contiene el export de HANA Studio de **`TEST_JUNIO_2026`** y **`PTM_2022_FINAL`** (tablas con datos en BINARY y procedimientos). El usuario lo va manteniendo ahí.
+  - SPs: `PROCEDURES SCHEMA <schema>\export\<schema>\SP\<NombreSP>\create.sql`
+  - Tablas: `TABLES SCHEMA <schema>\index\<schema>\<2 letras>\<Tabla>\create.sql` (DDL) y `table.xml`/`data` (contenido)
+  - **Antes de escribir SQL nuevo, revisar ahí la firma del SP y el ancho real de las columnas** (evita errores tipo `invalid column name` o `string is too long`).
+- Si el export está desactualizado respecto al servidor, la fuente de verdad sigue siendo `SYS.PROCEDURES` / `SYS.TABLES` en el Studio.
+
 ## Mapa Rápido de Módulos
 > Referencia para agentes: ruta → vista → JS → controller → SP → tabla.
 > Verificado el 2026-11-18 contra el repo y el schema `DBADMIN`. Actualizar al crear o mover módulos.

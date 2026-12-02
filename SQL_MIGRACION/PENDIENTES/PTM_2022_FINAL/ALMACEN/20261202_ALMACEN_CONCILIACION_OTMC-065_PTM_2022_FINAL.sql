@@ -78,7 +78,7 @@ SELECT
     LEFT(TRIM(IFNULL(I."U_ALMACENISTA", '')), 30),
     LEFT(TRIM(IFNULL(I."U_EMPLEADO", '')), 30),
     H."DocDate",
-    LEFT(IFNULL(I."OcrCode", ''), 100),
+    LEFT(IFNULL(I."OcrCode", ''), 30),
     LEFT(IFNULL(I."OcrCode2", ''), 10),
     LEFT(IFNULL(I."OcrCode3", ''), 10),
     LEFT(IFNULL(I."OcrCode4", ''), 10),
@@ -187,4 +187,5 @@ WHERE H."U_PDX_ORDEN_TRABAJO" IS NOT NULL
   AND M."ID_SOLICITUD" IS NULL
 
 ORDER BY H."DocEntry" DESC;
+
 
