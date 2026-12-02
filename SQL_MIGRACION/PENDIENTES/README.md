@@ -38,6 +38,7 @@ Regla: si hay algo aquí, es porque falta aplicarlo. Si no hay nada, todo está 
 - `20261202_ALMACEN_VALIDAR_SURTIDO_SAP_PTM_2022_FINAL.sql` — nuevo SP `SpPdxMTTOValidarSurtidoSAP` (candado contra salidas repetidas). `CREATE PROCEDURE`: aplicar una sola vez.
 - `20261202_ALMACEN_CONCILIACION_OTMC-065_PTM_2022_FINAL.sql` — registra en la bitácora las 2 salidas de SAP de `OTMC-065` (`10244201` / `10244209`) que no se grabaron. Re-ejecutable; respaldo en `TMP_BAK_MOVS_OTMC065_20261202`. **Producción: requiere autorización.**
 - `20261202_ALMACEN_REFACCIONES_CRITERIO_NETO_PTM_2022_FINAL.sql` — criterio **neto** (`salidas - devoluciones`) en 5 SP de balance/liberación.
+- `20261202_ALMACEN_SOLICITANTE_COHERENTE_TEST_JUNIO_2026.sql` — (TEST y PTM) `SpPdxMTTOConsultaSolicitudesRefaccionesMP`: nombre, nómina, departamento y usuario del solicitante salen **del mismo renglón** (la solicitud más reciente) para que el vale no mezcle personas.
 - `20261202_ALMACEN_LISTADO_REFACCIONES_ESTATUS_MIXTO_PTM_2022_FINAL.sql` — `SpPdxMTTOConsultaSolicitudesRefaccionesMP`: estatus por prioridad + contadores y, **incluido**, el arreglo del listado que duplicaba cantidades (reemplaza al `..._SIN_DUPLICAR_...`).
 
 Ambos paquetes van con **DLL** + `solicitud_refacciones_refactor.js`.
