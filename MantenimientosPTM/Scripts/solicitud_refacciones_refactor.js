@@ -4223,7 +4223,8 @@ class ExcelExporterBackorder {
 
     async _logoId(wb) {
         try {
-            const resp = await fetch('Content/Images/LogoPTM.png', { cache: 'force-cache' });
+            // Ruta absoluta: con 'Content/...' el navegador la resolvia contra /Almacen/ (404).
+            const resp = await fetch('/Content/Images/LogoPTM.png', { cache: 'force-cache' });
             if (!resp.ok) return null;
             const buf = await resp.arrayBuffer();
             const bytes = new Uint8Array(buf);

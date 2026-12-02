@@ -197,7 +197,7 @@ namespace MantenimientosPTM.Controllers
         /// periodo se aplica sobre FECHA_SOLICITUD.
         /// </summary>
         [HttpPost]
-        public JsonResult GetBackorderRefacciones()
+        public ActionResult GetBackorderRefacciones()
         {
             try
             {
@@ -267,7 +267,7 @@ namespace MantenimientosPTM.Controllers
                     bitacora = JsonConvert.DeserializeObject<List<BackorderBitacoraLIST>>(resultBitacora.JsonResult);
                 }
 
-                var resultado = Json(new
+                var resultado = new
                 {
                     Status = "OK",
                     Message = "Reporte de backorder generado correctamente",
@@ -281,11 +281,13 @@ namespace MantenimientosPTM.Controllers
                         Lineas = lineas,
                         Bitacora = bitacora
                     }
-                }, JsonRequestBehavior.AllowGet);
+                };
 
-                resultado.MaxJsonLength = 2147483644;
-
-                return resultado;
+                // Se serializa con Json.NET (no con JavaScriptSerializer) para que se
+                // respeten los [JsonProperty] de los modelos y el exportador reciba
+                // las columnas con el mismo nombre que devuelve el SP (UPPER_SNAKE).
+                string json = JsonConvert.SerializeObject(resultado);
+                return Content(json, "application/json", System.Text.Encoding.UTF8);
             }
             catch (Exception ex)
             {
