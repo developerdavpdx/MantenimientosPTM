@@ -2860,3 +2860,23 @@ Publicado por el usuario (SQL + DLL + JS + CSS + vista). Resultados:
 - **Export de ONPREMISE (TEST): actualizado** con la definición nueva de SpPdxMTTOConsultaSolicitudesRefaccionesMP (ROW_NUMBER / solicitante coherente).
 - **Scripts aplicados en TEST** movidos a APLICADOS/TEST_JUNIO_2026/ALMACEN/; bandejas de TEST limpias.
 - **PTM_2022_FINAL:** quedan 5 scripts en PENDIENTES/PTM_2022_FINAL/ALMACEN/ (no surtir, conciliación OTMC-065, candado, criterio neto, solicitante coherente + listado con estatus mixto).
+
+### G. Segundo barrido de QA (02/12/2026) - TODO LIMPIO
+
+QA-EXPLORADOR reviso de nuevo el modulo en :8081 con el paquete publicado. **Los 7 arreglos quedaron confirmados:**
+
+| Punto | Resultado |
+|---|---|
+| Solicitante coherente | OTMP-008 -> VÍCTOR ALFONSO AGUILERA LÓPEZ / 2644 / MANTENIMIENTO (en lista, vale y devolución); sin mezclas en el resto de OT. |
+| Firma Autoriza | OTMP-008 -> ALFREDO ESTRADA VILLASEÑOR; OTMP-088 -> OLGA ANAYA ESTRADA (sin abreviatura, bloquea con el mensaje propio; ya no truena: responde Status: OK con PLANTA: null). |
+| Cantidad a entregar | Se precarga igual al pendiente (3/3, 1/1); ninguna fila con valor > max. |
+| Guardar Vale | Oculto en OTMP-012 y OTMP-005 (todo devuelto/no surtido); visible cuando hay pendiente. |
+| Botones deshabilitados | .btn-no-surtir / .btn-change-ref con disabled real: no abren nada. |
+| Tope de devolución | max = surtido - devuelto; intentar 5 sobre max=2 bloquea en front sin POST. |
+| Limpiar | Conserva Planta = 1 y repone 01/12-31/12; ya no aparecen OTs de planta 2. |
+
+- **Sin regresiones:** badge por prioridad y contador, **tooltips Bootstrap funcionando** (5 refacciones: 1 no surtida · 1 devuelta · 3 atendidas), colores legibles (No surtido gb(73,80,87), Devuelta gb(173,181,189)), columnas coherentes (7 filas), filtros, popover de folios, folio previsto. **129 peticiones, 0 códigos 4xx/5xx y 0 errores JS propios.**
+- **Observaciones menores (no bloqueantes, se dejan documentadas):**
+  1. En un vale sin renglones entregables, #firmaAlmacen, #firmaAutoriza y #numAjuste quedan habilitados (los reactiva llenarFirmas despues del render). Solo cosmetico: no hay boton para enviar.
+  2. Cada apertura de vale/devolucion sigue disparando **2 llamadas identicas** a GetEmpleadosAlmacenPorRol (eficiencia).
+- **No se genero ningun documento SAP** en el barrido (el camino feliz de devolucion se probo con un mock de Playwright).
