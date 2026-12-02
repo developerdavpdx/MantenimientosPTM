@@ -1,5 +1,17 @@
 ﻿# Reglas del proyecto — MantenimientosPTM
 
+## Cierre de sesión (frase detonante)
+
+Cuando el usuario diga **"Actualiza el contexto por favor"** (o "cierra la sesión"), hacer en este orden:
+
+1. **`CONTEXTO_SESION.md`**: agregar o actualizar la sección de la sesión (qué se hizo, validaciones, pendientes, commits) y la fecha del encabezado.
+2. **`AGENTS.md`**: si cambió una regla de negocio o un flujo, actualizarla ahí (es la fuente que usa QA para decidir si algo es bug).
+3. **`codegraph sync`** en la raíz del repo, y confirmar con `codegraph status`.
+4. **SQL aplicado**: mover los scripts a `APLICADOS/<schema>/` y actualizar el export de `ONPREMISE` (regla de HANA).
+5. **Commit local** con mensaje `docs:` (sin push salvo autorización del usuario).
+
+> Al escribir en `CONTEXTO_SESION.md` desde PowerShell, usar here-strings de **comilla simple** (`@' ... '@`). En las de comilla doble los backticks se interpretan como escapes y corrompen el texto (`` `b `` = backspace, `` `v `` = tab vertical, `` `n `` = salto de línea).
+
 ## Pruebas funcionales
 
 - **Todas las pruebas funcionales se hacen SIEMPRE en el portal (navegador)**, simulando la interacción real del usuario (login, clics, formularios, modales, guardado).

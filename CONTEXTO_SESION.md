@@ -1,6 +1,6 @@
 ﻿# Contexto de sesión — MantenimientosPTM
 
-**Fecha:** 02/12/2026 (última sesión: 02/12/2026, ver sección 52)  
+**Fecha:** 02/12/2026 (última sesión: 02/12/2026, ver sección 57)  
 **Repositorio:** `C:\Paradox\DEVELOPMENT\MantenimientosPTM`
 
 ---
@@ -2707,7 +2707,7 @@ En las **salidas de inventario** el comentario llevaba el folio de la OT y no el
 ### D. Cambios aplicados
 
 - **JS solicitud_refacciones_refactor.js:**
-  - El alue de los selects es **solo la abreviatura**; sin Pager se marca "— sin abreviatura en SAP" y se usa data-abreviatura="0".
+  - El value de los selects es **solo la abreviatura**; sin Pager se marca "— sin abreviatura en SAP" y se usa data-abreviatura="0".
   - _guardarVale y guardarDevolucion: bloquean con mensaje si entrega/recibe no tiene abreviatura y validan que la cantidad a entregar no exceda lo pendiente.
   - postCreateSalidaMercancia / postEntradaDevolucionMercancia: si la respuesta no es OK pero trae folio (WARNING) refrescan el listado.
 - **AlmacenController:**
@@ -2736,7 +2736,7 @@ ode --check OK en el JS.
 
 ### G. Prueba funcional en TEST (:8081, 02/12/2026)
 
-Publicado por el usuario (DLL + JS). Resultados con el usuario dminmantenimiento@ptmexico.com:
+Publicado por el usuario (DLL + JS). Resultados con el usuario adminmantenimiento@ptmexico.com:
 
 | Caso | Resultado |
 |---|---|
@@ -2833,7 +2833,7 @@ QA-EXPLORADOR reviso el modulo en :8081 y encontro 2 defectos altos (preexistent
 
 - **ALTA - vale con solicitante/nomina mezclados:** el listado agregaba por separado MAX(NOMBRE_EMPLEADO) y MAX(NUMERO_EMPLEADO); en OTMP-008 (6 lineas de Victor + 3 de Emma) el vale mostraba el nombre de EMMA con la nomina 2904. **Fix:** ROW_NUMBER() por OT (fecha desc) y los 4 campos (NOMBRE, NUMERO, DEPARTAMENTO, USUARIO_SOLICITA) se toman del renglon 1 -> siempre de la misma solicitud (la mas reciente). Script 20261202_ALMACEN_SOLICITANTE_COHERENTE_<schema>.sql.
 - **ALTA - "Firma Autoriza" vacia (OTMP-088):** A."U_Pdx_Nw_Planta" puede ser NULL y el modelo EmpleadoRol.Planta era int no nullable -> Json.NET tronaba y el select quedaba en "Sin autorizador disponible" (salida y devolucion bloqueadas). **Fix:** int? Planta.
-- **MEDIA - cantidad a entregar precargada de mas:** el input usaba la surtida bruta (alue) mientras el tope era el pendiente. **Fix:** alue = cantidadPendiente.
+- **MEDIA - cantidad a entregar precargada de mas:** el input usaba la surtida bruta (value) mientras el tope era el pendiente. **Fix:** value = cantidadPendiente.
 - **MEDIA - "Guardar Vale" visible sin renglones entregables:** hayPendiente no descontaba la devolucion total. **Fix:** el boton (y el masivo) se evaluan sobre los checkbox realmente habilitados.
 - **MEDIA - "No surtir"/"Cambiar refaccion" solo con clase CSS:** seguian clickeables y abrian confirmaciones con OT #undefined. **Fix:** disabled real + guardas en los handlers.
 - **MEDIA - devolucion sin tope validado:** **Fix en front** (compara contra el max del input) y **en servidor** (ValidarDevolucionContraMovimientos contra salidas - devoluciones antes de crear la entrada en SAP).
@@ -2875,7 +2875,9 @@ QA-EXPLORADOR reviso de nuevo el modulo en :8081 con el paquete publicado. **Los
 | Tope de devolución | max = surtido - devuelto; intentar 5 sobre max=2 bloquea en front sin POST. |
 | Limpiar | Conserva Planta = 1 y repone 01/12-31/12; ya no aparecen OTs de planta 2. |
 
-- **Sin regresiones:** badge por prioridad y contador, **tooltips Bootstrap funcionando** (5 refacciones: 1 no surtida · 1 devuelta · 3 atendidas), colores legibles (No surtido gb(73,80,87), Devuelta gb(173,181,189)), columnas coherentes (7 filas), filtros, popover de folios, folio previsto. **129 peticiones, 0 códigos 4xx/5xx y 0 errores JS propios.**
+- **Sin regresiones:** badge por prioridad y contador, **tooltips Bootstrap funcionando** (5 refacciones: 1 no surtida · 1 devuelta · 3 atendidas), colores legibles (No surtido 
+gb(73,80,87), Devuelta 
+gb(173,181,189)), columnas coherentes (7 filas), filtros, popover de folios, folio previsto. **129 peticiones, 0 códigos 4xx/5xx y 0 errores JS propios.**
 - **Observaciones menores (no bloqueantes, se dejan documentadas):**
   1. En un vale sin renglones entregables, #firmaAlmacen, #firmaAutoriza y #numAjuste quedan habilitados (los reactiva llenarFirmas despues del render). Solo cosmetico: no hay boton para enviar.
   2. Cada apertura de vale/devolucion sigue disparando **2 llamadas identicas** a GetEmpleadosAlmacenPorRol (eficiencia).
@@ -2904,9 +2906,44 @@ QA-EXPLORADOR reviso de nuevo el modulo en :8081 con el paquete publicado. **Los
 
 ### Validacion en produccion (PTM :8083, solo lectura) - 02/12/2026
 
-- **Archivos servidos:** solicitud_refacciones_refactor.js y SolicitudRefacciones.css con la version nueva (contiene _marcarFilaNoSurtida, adge-nosurtido, adge-devuelta); la vista sirve el CSS y el JS con ?v=ticks.
+- **Archivos servidos:** solicitud_refacciones_refactor.js y SolicitudRefacciones.css con la version nueva (contiene _marcarFilaNoSurtida, badge-nosurtido, badge-devuelta); la vista sirve el CSS y el JS con ?v=ticks.
 - **DLL activo:** el listado devuelve y pinta los contadores nuevos (prueba de que el modelo actualizado esta cargado).
 - **Listado (50 filas):** badges correctos y **con tooltip siempre**. Ejemplos reales: OTMP-174 "Pendiente 2/3" (2 pendientes · 1 no surtida); OTMP-075 "No surtido 1/4" (1 no surtida · 3 atendidas); OTMP-063 "Parcial 2/7" (2 parciales · 5 atendidas); OTMC-173 "Pendiente 1/6"; singulares como "1 refaccion: 1 atendida".
 - **Conciliacion OTMC-065 validada:** CONTACTOR MAGNETICO 43000000016 quedo **Atendida** (pendiente 0) y su historial muestra los dos folios de SAP **10244201 y 10244209**; el FUSIBLE 43000000495 sigue **Pendiente 3** (nunca salio, correcto). La OT se ve como "Pendiente 1/2" (1 pendiente + 1 atendida). El excedente de 1 pza del contactor ya se puede devolver desde el portal.
 - **Pendiente de ejercitar:** el candado SpPdxMTTOValidarSurtidoSAP (necesita una salida real) y las validaciones de abreviatura/devolucion (necesitan guardar).
-- **Nota de despliegue:** los archivos se copiaron en caliente (sin pp_offline). Funciono, pero es la practica a cambiar: ver propuesta de despliegue (aplicar pp_offline.htm + robocopy + warm-up, o blue-green).
+- **Nota de despliegue:** los archivos se copiaron en caliente (sin app_offline). Funciono, pero es la practica a cambiar: ver propuesta de despliegue (aplicar app_offline.htm + robocopy + warm-up, o blue-green).
+
+---
+
+## 57. 02/12/2026 - Despliegue seguro (CI/CD) y regla de cierre de sesion
+
+### A. Scripts de despliegue creados (commit 890c4ba)
+
+| Archivo | Para que |
+|---|---|
+| `deploy/build.ps1` | Compila con MSBuild (`/p:DeployOnBuild=true /p:WebPublishMethod=Package`) y deja `dist\MantenimientosPTM_<version>.zip` + manifiesto con commit y fecha. |
+| `deploy/deploy.ps1` | Publica en TEST o PROD con **msdeploy**: `-enableRule:AppOffline`, `-enableRule:DoNotDeleteRule`, `-skip` del `Web.config`, warm-up y verificacion HTTP 200. Soporta modo local (en el servidor) y remoto (8172). |
+| `deploy/app_offline.htm` | Pagina de mantenimiento que ven los usuarios durante la publicacion. |
+| `deploy/README.md` | Flujo, requisitos, reglas y plan de blue-green. |
+| `.github/workflows/deploy.yml` | Plantilla de CI/CD: build + deploy en runner self-hosted, con `environment: production` para aprobacion manual. |
+
+- **Requisito unico:** Web Deploy 3.6 en el servidor (`msdeploy.exe`).
+- **Por que msdeploy y no robocopy:** hace el `app_offline`, sincroniza solo lo que cambio y no intenta copiar archivos bloqueados por IIS.
+- **Ruta recomendada:** estos scripts ahora -> blue-green con dos carpetas/sitios (`ptm_blue` 8083 / `ptm_green` 8084) sobre la misma base -> GitHub Actions u Octopus Deploy para la capa de releases/aprobaciones. La app es stateless (el usuario vive en `sessionStorage`), asi que dos instancias pueden correr a la vez.
+
+### B. Regla de cierre de sesion (en `AGENTS.md`)
+
+Cuando el usuario diga **"Actualiza el contexto por favor"**:
+1. Actualizar `CONTEXTO_SESION.md` (seccion de la sesion + fecha del encabezado).
+2. Actualizar `AGENTS.md` si cambio una regla de negocio.
+3. Ejecutar **`codegraph sync`** en la raiz y confirmar con `codegraph status`.
+4. Mover los SQL aplicados a `APLICADOS/<schema>/` y actualizar el export de `ONPREMISE`.
+5. Commit local con `docs:` (sin push salvo autorizacion).
+
+### C. CodeGraph
+
+- `codegraph sync` ejecutado al cierre: **6 archivos cambiados, 577 nodos** actualizados.
+
+### D. Correccion del propio contexto
+
+- Se detectaron y repararon **5 lineas con caracteres de control** en este contexto: al escribirlo desde PowerShell con here-strings de comilla doble, los backticks se interpretaron como escapes (`` `b `` = backspace, `` `v `` = tab vertical, `` `a `` = alerta) y se comieron letras (`value` -> `alue`, `badge` -> `adge`, `app_offline` -> `pp_offline`). Queda la nota en `AGENTS.md` para usar here-strings de comilla simple.
