@@ -316,6 +316,9 @@ Motivo: contienen versiones anteriores del SP de rango. La versión vigente est�
 
 ## 2026-12-02 - Refacciones: abreviatura (Pager), candado de salida duplicada y conciliacion OTMC-065
 
+- **Aplicado en TEST_JUNIO_2026 (2026-12-02, por el usuario):** `SpPdxMTTOValidarSurtidoSAP` y la conciliacion de `OTMC-065` (sin filas: esa OT no tiene solicitudes en TEST). Scripts en `APLICADOS/TEST_JUNIO_2026/ALMACEN/20261202_*`.
+- **Comentario en SAP validado:** el documento `10237003` (OTMP-012) trae *"Salida de mercancía generada por interfaz PTM Mantenimientos — 02/12/2026 10:53:09. OT: OTMP-012. Solicitud(es): 148. Folio salida: 10237003"* — confirma el PATCH posterior al POST.
+
 - **Reporte:** en las salidas de inventario el campo `U_EMPLEADO` / `Reference2` traia a veces la abreviatura (`DMAN`, `ATA1`) y a veces el nombre completo. En `OTMC-065` (planta 1) SAP tenia **dos** salidas del mismo articulo (`43000000016`, 1 pza): DocNum **10244201** (DocEntry 141496, 19/11) y **10244209** (DocEntry 141513, 20/11); la plataforma seguia mostrando **1 pendiente**, sin habilitar la devolucion.
 - **Causa raiz (una sola):** el `<option>` de los selects de Entrega/Recibe usaba `IDENTIFICADOR || NOMBRE_COMPLETO`. `IDENTIFICADOR` es el campo **`Pager` de OHEM**; Martin Enrique Valdivia Godinez no lo tiene, asi que viajaba su nombre completo (31 caracteres) y el INSERT del movimiento fallaba: `string is too long: Length of input string(31) is longer than defined(30)` (`P_RECIBE NVARCHAR(30)` de `SpPdxMTTOInsertMovimientoAlmacen`). El controller **solo lo escribia en el log** y respondia `OK`, por eso la solicitud quedaba Pendiente y se podia volver a surtir. Confirmado en `LOGS/LogSolicitudCompra.txt20261119.log20261119.log` y `...20261120.log` (1 caso cada dia, ambos de OTMC-065). El 400 previo de esos dias fue otro tema: `-10 La cantidad recae en un inventario negativo` sobre el FUSIBLE `43000000495`.
 - **Codigo (JS `solicitud_refacciones_refactor.js`):** el `value` del select es **solo la abreviatura**; si el empleado no tiene `Pager` se marca "— sin abreviatura en SAP" y el vale/devuelta **no se guarda** con mensaje explicito (decision de negocio: obligar a capturarla). Se agrego la validacion de que la cantidad a entregar no exceda lo pendiente.
@@ -329,7 +332,7 @@ Motivo: contienen versiones anteriores del SP de rango. La versión vigente est�
 
 ## Pendientes SQL
 
-- **2026-12-02 (refacciones / abreviatura):** `PENDIENTES/TEST_JUNIO_2026/ALMACEN/` y `PENDIENTES/PTM_2022_FINAL/ALMACEN/` con `20261202_ALMACEN_VALIDAR_SURTIDO_SAP_*.sql` y `20261202_ALMACEN_CONCILIACION_OTMC-065_*.sql`, **sin aplicar**. En PTM es produccion: la conciliacion requiere autorizacion.
+- **2026-12-02 (refacciones / abreviatura):** **TEST aplicado** (2026-12-02) → `APLICADOS/TEST_JUNIO_2026/ALMACEN/20261202_*`. **PTM_2022_FINAL pendiente**: `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261202_ALMACEN_VALIDAR_SURTIDO_SAP_PTM_2022_FINAL.sql` y `...CONCILIACION_OTMC-065_PTM_2022_FINAL.sql` (produccion: la conciliacion requiere autorizacion).
 - **PTM_2022_FINAL "No surtir" (01/12):** `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261201_REFACCIONES_NO_SURTIDO_PTM_2022_FINAL.sql`, **sin aplicar**.
 - **PTM_2022_FINAL: al dia** en todo lo anterior.
  Los 5 scripts del 2026-11-25 se aplicaron y movieron a `APLICADOS/PTM_2022_FINAL/{METRICAS,PRODUCCION}/`.
