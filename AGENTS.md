@@ -37,6 +37,9 @@
   - SPs: `PROCEDURES SCHEMA <schema>\export\<schema>\SP\<NombreSP>\create.sql`
   - Tablas: `TABLES SCHEMA <schema>\index\<schema>\<2 letras>\<Tabla>\create.sql` (DDL) y `table.xml`/`data` (contenido)
   - **Antes de escribir SQL nuevo, revisar ahí la firma del SP y el ancho real de las columnas** (evita errores tipo `invalid column name` o `string is too long`).
+- **⚠️ REGLA: mantener el export actualizado.** Cada vez que se altere un SP (o una tabla) y el usuario confirme que **ya se aplicó en TEST_JUNIO_2026 o PTM_2022_FINAL y se validó**, actualizar ese mismo `create.sql` en `ONPREMISE` con la definición resultante, para que siempre sea la última versión.
+  - El archivo del export está en forma **`CREATE PROCEDURE`** (no `ALTER`): al copiar la versión nueva, escribirla como `CREATE PROCEDURE "SCHEMA"."Nombre"` para respetar el formato del exportado.
+  - Hacerlo **al cerrar cada cambio de BD**, junto con `MIGRACIONES_APLICADAS.md` y `CONTEXTO_SESION.md`. Si el script se aplicó en los dos esquemas, actualizar los dos exports.
 - Si el export está desactualizado respecto al servidor, la fuente de verdad sigue siendo `SYS.PROCEDURES` / `SYS.TABLES` en el Studio.
 
 ## Mapa Rápido de Módulos

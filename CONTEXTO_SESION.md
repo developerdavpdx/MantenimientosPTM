@@ -2775,3 +2775,10 @@ Publicado por el usuario (DLL + JS). Resultados con el usuario dminmantenimient
   - Al marcar "No surtir" el vale **no re-renderiza** la fila en el momento (si al reabrirlo); el modal se queda abierto para seguir con las demas refacciones, que es el comportamiento buscado.
   - La OT se libera aunque quede una linea parcialmente surtida (el SP cuenta bloqueantes por ESTATUS, no por cantidad pendiente).
 - **Datos de prueba en TEST:** salida 10237006 y solicitud 146 en NO SURTIDO (OTMP-012).
+
+## 53. REGLA - mantener actualizado el export de HANA (ONPREMISE)
+
+- Cuando se **altere un SP** (o una tabla) y el usuario confirme que ya se **aplico en TEST_JUNIO_2026 o PTM_2022_FINAL y se valido**, hay que **actualizar el create.sql correspondiente** en `C:\Paradox\PTM\DEVELOPMENT\HANA CLOUD\ONPREMISE` (misma ruta del export: `PROCEDURES SCHEMA <schema>\export\<schema>\SP\<SP>\create.sql`; tablas en `TABLES SCHEMA <schema>\index\...`).
+- El export guarda la definicion como **CREATE PROCEDURE** (no ALTER): al copiar la version nueva se escribe en ese formato para mantener la consistencia.
+- Si el cambio se aplico en **ambos** esquemas, se actualizan los **dos** exports.
+- Se hace al cerrar el cambio de BD, junto con MIGRACIONES_APLICADAS.md y este contexto. **Esta regla aplica de hoy en adelante.**
