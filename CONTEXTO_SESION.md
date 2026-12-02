@@ -2880,3 +2880,8 @@ QA-EXPLORADOR reviso de nuevo el modulo en :8081 con el paquete publicado. **Los
   1. En un vale sin renglones entregables, #firmaAlmacen, #firmaAutoriza y #numAjuste quedan habilitados (los reactiva llenarFirmas despues del render). Solo cosmetico: no hay boton para enviar.
   2. Cada apertura de vale/devolucion sigue disparando **2 llamadas identicas** a GetEmpleadosAlmacenPorRol (eficiencia).
 - **No se genero ningun documento SAP** en el barrido (el camino feliz de devolucion se probo con un mock de Playwright).
+
+### H. Cierre TEST (02/12/2026) - tooltip siempre visible
+
+- Se ajusto _renderEstatus para que el **tooltip del badge se muestre siempre** (antes solo cuando la OT tenia estados mezclados, y en un filtro de mes con OT homogeneas parecia que no funcionaba). Validado en :8081: Atendida 2/2 -> "2 refacciones: 2 atendidas"; No surtido 5/5 -> "5 refacciones: 5 no surtidas"; OTMP-012 conserva "5 refacciones: 1 no surtida · 1 devuelta · 3 atendidas". Publicado por el usuario. Commit 1e88854.
+- **TEST_JUNIO_2026: CERRADO.** Todo el paquete de refacciones aplicado, publicado y validado (2 barridos de QA). Bandejas de TEST limpias; export de ONPREMISE (TEST) al dia.
