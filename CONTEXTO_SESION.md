@@ -1,6 +1,6 @@
 ﻿# Contexto de sesión — MantenimientosPTM
 
-**Fecha:** 18/11/2026  
+**Fecha:** 02/12/2026 (última sesión: 01/12/2026, ver sección 51)  
 **Repositorio:** `C:\Paradox\DEVELOPMENT\MantenimientosPTM`
 
 ---

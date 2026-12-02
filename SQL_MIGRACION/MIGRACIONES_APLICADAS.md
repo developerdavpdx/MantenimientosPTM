@@ -1,6 +1,6 @@
 # Bitácora de migraciones aplicadas
 
-Última actualización: 24/11/2026
+Última actualización: 02/12/2026
 Responsable de la reorganización: sesión OpenCode
 Nota: “Aplicado/validado” significa que el usuario confirmó su ejecución/validación en el ambiente correspondiente.
 
