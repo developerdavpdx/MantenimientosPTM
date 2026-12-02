@@ -2765,3 +2765,13 @@ Publicado por el usuario (DLL + JS). Resultados con el usuario dminmantenimient
 - **Candado no bloquea lo legitimo:** el intento previo sobre 42000000080 (BANDA: 4 en SAP, 2 devueltas + 1 = 3 de 3) si genero 10237005, porque el neto quedaba dentro de lo solicitado.
 - **Datos de prueba creados en TEST:** salidas 10237003, 10237004, 10237005 y devolucion 10056922 (todas de OTMP-012). El neto queda consistente: RETEN 2/2 y BANDA 3/3.
 - **Nota de UI (no defecto):** en el modal de devolucion la columna de pendiente muestra el saldo por devolver (bruta - devuelta), no la cantidad solicitada.
+
+### J. Pruebas (a) "No surtir" y (b) surtido parcial - 02/12/2026
+
+- **(a) "No surtir" (regresion, OTMP-012 / FILTRO 42000001372, id 146):** el boton de la fila abre la confirmacion propia ("La solicitud se conserva en el historial..."), responde Status: SI (PENDIENTES: 0, ESTATUS_OT: LIBERADA) y la solicitud queda NO SURTIDO; al reabrir el vale la fila muestra **"No surtido"** y el checkbox queda deshabilitado. **El candado nuevo no estorba.**
+- **(b) Surtido parcial (OTMP-012 / NIPLE 44000000099, 2 solicitadas, 1 devuelta):** el vale permitio entregar la pieza pendiente -> Status: OK, **DocNum 10237006 / DocEntry 131322**; la fila queda **2 de 2** (pendiente 0). El candado lo permitio porque el neto (2 en SAP - 1 devuelta + 1 = 2) no excede lo solicitado.
+- **Observaciones (preexistentes, no del cambio de hoy):**
+  - El listado toma MAX(ESTATUS) por OT: con 4 lineas Atendida y 1 NO SURTIDO, la fila de OTMP-012 se pinta como **NO SURTIDO**. Candidato a mejora (prioridad de estatus en el agregado).
+  - Al marcar "No surtir" el vale **no re-renderiza** la fila en el momento (si al reabrirlo); el modal se queda abierto para seguir con las demas refacciones, que es el comportamiento buscado.
+  - La OT se libera aunque quede una linea parcialmente surtida (el SP cuenta bloqueantes por ESTATUS, no por cantidad pendiente).
+- **Datos de prueba en TEST:** salida 10237006 y solicitud 146 en NO SURTIDO (OTMP-012).
