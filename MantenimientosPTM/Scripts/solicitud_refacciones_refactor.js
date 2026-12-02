@@ -614,7 +614,7 @@ class SolicitudRefaccionesApp {
                 'warning',
                 'alertValeContainer'
             );
-            $btn.prop('disabled', false).html('<i class="bi bi-save me-1"></i>Guardar');
+            $btn.prop('disabled', false).html('<i class="bi bi-floppy-fill me-1"></i> Guardar Vale');
             return;
         }
 
