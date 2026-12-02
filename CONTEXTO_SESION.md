@@ -2782,3 +2782,33 @@ Publicado por el usuario (DLL + JS). Resultados con el usuario dminmantenimient
 - El export guarda la definicion como **CREATE PROCEDURE** (no ALTER): al copiar la version nueva se escribe en ese formato para mantener la consistencia.
 - Si el cambio se aplico en **ambos** esquemas, se actualizan los **dos** exports.
 - Se hace al cerrar el cambio de BD, junto con MIGRACIONES_APLICADAS.md y este contexto. **Esta regla aplica de hoy en adelante.**
+
+---
+
+## 54. Sesion 02/12/2026 - Refacciones: criterio NETO, estatus mixto y refresco del vale
+
+### A. Reporte / decisiones del usuario
+
+1. El listado pintaba la OT completa como **NO SURTIDO** aunque solo una linea lo estuviera (era MAX(ESTATUS), comparacion alfabetica). Se pidio **estatus consolidado por prioridad** y, si hay mezcla, mostrar el conteo (ej. "4 atendidas / 1 no surtida").
+2. Al marcar "No surtir" el vale quedaba con la fila vieja; se pidio **refrescar en segundo plano sin recargar**.
+3. La OT se liberaba con una linea **parcialmente** surtida. Se detecto que el balance comparaba **salidas brutas** contra la cantidad (SAL >= CANTIDAD) sin restar devoluciones.
+
+**Impacto medido (TEST, solo lectura):** 5 lineas en 3 OT con faltante real que hoy cuentan como completas -> OTMC-007 (42000000084, falta 1), OTMP-008 (42000000603 falta 1; 43000001408 falta 3) y OTMP-088 (43000001475 falta 1; 141/43000001476 falta 2). Todas por **devolucion parcial**. El cambio **no es retroactivo** (los SP solo liberan 3->2 o impiden bajar a 2).
+
+### B. Cambios (script listo, pendiente de aplicar en TEST)
+
+- **Criterio NETO en 5 SP** (20261202_ALMACEN_REFACCIONES_CRITERIO_NETO_<schema>.sql): (SALIDAS - DEVOLUCIONES) >= CANTIDAD en SpPdxMTTOGetBalanceOT (tambien Diferencia), SpPdxMTTOActualizarSolicitudRefaccion, SpPdxMTTOUpdateEstatusSolicitud, SpPdxMTTOActualizaMC y SpPdxMTTOActualizaMP. Se conserva "devolvio todo -> libera".
+- **Listado** (20261202_ALMACEN_LISTADO_REFACCIONES_ESTATUS_MIXTO_<schema>.sql): SpPdxMTTOConsultaSolicitudesRefaccionesMP clasifica cada linea (NO SURTIDO / DEVUELTA / ATENDIDA / PARCIAL / PENDIENTE) y devuelve ESTATUS por prioridad mas TOTAL_ATENDIDAS, TOTAL_PARCIALES, TOTAL_PENDIENTES, TOTAL_NO_SURTIDAS, TOTAL_DEVUELTAS.
+- **C#** AccesoDatosAlmacen.SolicitudRefaccionLIST: nuevas propiedades TotalParciales, TotalPendientes, TotalNoSurtidas, TotalDevueltas.
+- **JS** solicitud_refacciones_refactor.js:
+  - _renderEstatus(data, row): badge del estado dominante + contador 
+/total + tooltip con desglose.
+  - _marcarFilaNoSurtida(id) y _recalcularPendientesVale(): al confirmar "No surtir" (individual y masivo) la fila cambia a **No surtido** al instante, se deshabilitan checkbox/acciones, se recalcula si queda pendiente y **no se cierra el modal**; la grilla se refresca de fondo.
+- **Publicacion:** DLL (por las propiedades nuevas) + el JS.
+
+### C. Estado
+
+- Compila (MSBuild OK, solo el warning previo de EmailService.cs) y 
+ode --check OK.
+- Scripts en PENDIENTES/{TEST_JUNIO_2026,PTM_2022_FINAL}/ALMACEN/20261202_* **sin aplicar**. JS copiado a SCRIPTJS_MIGRACION_RAPIDA/{TEST_JUNIO_2026,PTM_2022_FINAL}.
+- **Pendiente:** aplicar en TEST, publicar DLL+JS, validar OTMP-012 (No surtido 3/1) y una devolucion parcial sobre una OT en 3; despues actualizar el export de ONPREMISE (regla de la seccion 53).

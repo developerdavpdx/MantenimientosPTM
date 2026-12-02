@@ -1596,7 +1596,7 @@ class SolicitudManager {
                 };
 
                 const $btn = $("#btnCargarRefacciones");
-                this._postActualizarRefaccionOT(refaccionData, $btn, 'Refacción marcada como no surtida');
+                this._postActualizarRefaccionOT(refaccionData, $btn, 'Refacción marcada como no surtida', { patchRow: true, mantenerModal: true });
             }
         });
     }
@@ -1665,21 +1665,23 @@ class SolicitudManager {
                     $('#tablaSolicitudesRefacciones').DataTable().ajax.reload(null, false);
                 }
 
+                // ✅ Refrescar en segundo plano las filas del vale (sin cerrar ni recargar)
+                solicitudes.forEach(sol => this._marcarFilaNoSurtida(sol.idSolicitud));
+
                 if (errores === 0) {
-                    AlertManager.mostrar('Refacciones marcadas como no surtidas', 'success');
+                    AlertManager.mostrar('Refacciones marcadas como no surtidas', 'success', 'alertValeContainer');
                 } else {
-                    AlertManager.mostrar(`Se marcaron ${solicitudes.length - errores} de ${solicitudes.length}. Revisa las que fallaron.`, 'warning');
+                    AlertManager.mostrar(`Se marcaron ${solicitudes.length - errores} de ${solicitudes.length}. Revisa las que fallaron.`, 'warning', 'alertValeContainer');
                 }
 
                 GlobalUtil.mostrarLoader(false);
                 if ($btn.length) { $btn.prop('disabled', false); }
-                $('#salidaMercancia').modal('hide');
             }
         });
     }
 
     // Método privado para centralizar la llamada AJAX de actualización/eliminación de refacción
-    _postActualizarRefaccionOT(refaccionData, $btn, successMessage) {
+    _postActualizarRefaccionOT(refaccionData, $btn, successMessage, opciones = {}) {
         if (!$btn || !$btn.length) {
             $btn = $("#btnCargarRefacciones");
         }
@@ -1707,7 +1709,12 @@ class SolicitudManager {
                     $("#formIntercambiarRefaccionOT")[0].reset();
                     $("#formIntercambiarRefaccionOT").removeClass("was-validated");
 
-                    // Recargar tabla
+                    // ✅ Refrescar SOLO la fila afectada del vale (sin recargar la vista)
+                    if (opciones.patchRow) {
+                        this._marcarFilaNoSurtida(refaccionData.ID_SOLICITUD);
+                    }
+
+                    // Refrescar la grilla de fondo
                     if ($.fn.DataTable.isDataTable('#tablaSolicitudesRefacciones')) {
                         $('#tablaSolicitudesRefacciones').DataTable().ajax.reload(null, false);
                     }
@@ -1715,8 +1722,10 @@ class SolicitudManager {
                     setTimeout(() => {
                         $btn.html('<i class="bi bi-save me-1"></i>Guardar');
                         $btn.prop("disabled", false);
-                        $('.modal').modal('hide');
-                    }, 2000);
+                        if (!opciones.mantenerModal) {
+                            $('.modal').modal('hide');
+                        }
+                    }, opciones.patchRow ? 600 : 2000);
                 } else {
                     AlertManager.mostrar(response.Message || 'Error al realizar la solicitud de refacción', 'warning', "alertRefaccionContainer");
                     $btn.html('<i class="bi bi-save me-1"></i>Guardar');
@@ -1732,6 +1741,52 @@ class SolicitudManager {
                 GlobalUtil.mostrarLoader(false);
             }
         });
+    }
+
+    // ========================================
+    // REFRESCO EN SEGUNDO PLANO DE UNA FILA DEL VALE
+    // (al marcar "No surtir" no se recarga la vista ni se cierra el modal)
+    // ========================================
+    _marcarFilaNoSurtida(idSolicitud) {
+        const $chk = $(`#bodyArticulosSalida .chk-articuloSalida[data-idsolicitud="${idSolicitud}"]`);
+        if (!$chk.length) return;
+
+        const $row = $chk.closest('tr');
+
+        // checkbox fuera de juego y sin pendiente
+        $chk.prop('checked', false).prop('disabled', true).attr('data-cantidad', '0');
+
+        // estatus de la fila (3a columna) -> "No surtido"
+        $row.children('td').eq(2).html(
+            '<span class="badge badge-cancelada"><i class="bi bi-flag-fill me-1"></i>No surtido</span>'
+        );
+
+        $row.addClass('salida_cancelada').removeClass('salida_completada');
+
+        // acciones y captura deshabilitadas
+        $row.find('.btn-no-surtir, .btn-change-ref').addClass('disabled').prop('disabled', true);
+        $row.find('.cantidadEditable').val(0).prop('disabled', true);
+        $row.find('.departamento, .proceso, .gastos, .cedis, .nombre_empleado').prop('disabled', true);
+
+        // quitar el indicador "N pendiente" de esa fila
+        $row.find('.badge.bg-danger').remove();
+
+        this._recalcularPendientesVale();
+    }
+
+    _recalcularPendientesVale() {
+        const hayPendiente = $('#bodyArticulosSalida .chk-articuloSalida').filter(function () {
+            const pendiente = parseFloat($(this).attr('data-cantidad')) || 0;
+            return !this.disabled && pendiente > 0;
+        }).length > 0;
+
+        if (hayPendiente) {
+            $('#btnGuardarVale').removeClass('d-none');
+            $('#chkSelAllArticulos, #btnNoSurtirSeleccionadas').prop('disabled', false);
+        } else {
+            $('#btnGuardarVale').addClass('d-none');
+            $('#chkSelAllArticulos, #btnNoSurtirSeleccionadas').prop('disabled', true);
+        }
     }
 
     // ========================================
@@ -3428,7 +3483,7 @@ class SolicitudManager {
             // Columna 9: Estatus
             {
                 data: "Estatus", className: "all text-center",
-                render: (data) => this._renderEstatus(data)
+                render: (data, type, row) => this._renderEstatus(data, row)
             },
 
             // Columna 10: Folio Compra
@@ -3525,18 +3580,49 @@ class SolicitudManager {
         return `<span class="badge ${cfg.class} badge-custom"><i class="bi bi-${cfg.icon} me-1"></i>${data}</span>`;
     }
 
-    _renderEstatus(data) {
+    _renderEstatus(data, row = null) {
         if (!data) return '';
 
         const map = {
             'Pendiente': { icon: 'hourglass-split', color: 'bg-warning text-dark' },  // 🆕
+            'Parcial': { icon: 'circle-half', color: 'bg-orange text-dark' },         // 🆕 neto incompleto
             'Atendida': { icon: 'check-circle-fill', color: 'btn-ptm-mid' },  // 🆕
+            'No surtido': { icon: 'slash-circle-fill', color: 'bg-secondary' },       // 🆕
+            'Devuelta': { icon: 'arrow-return-left', color: 'bg-secondary' },         // 🆕
             'Cancelado': { icon: 'x-circle-fill', color: 'btn-ptm-danger' },  // 🆕
             'En Compra': { icon: 'cart-check-fill', color: 'btn-ptm-mid' },  // 🆕
         };
 
         const cfg = map[data] || { icon: 'circle-fill', color: 'btn-ptm-primary' };
-        return `<span class="badge ${cfg.color} badge-custom"><i class="bi bi-${cfg.icon} me-1"></i>${data}</span>`;
+
+        // ✅ Desglose: badge del estado dominante + contador "4/5" y tooltip
+        //    con el detalle de las lineas (mezcla de atendidas / no surtidas / parciales).
+        let contador = '';
+        let tooltip = '';
+
+        if (row) {
+            const desglose = [
+                ['Pendiente', Number(row.TotalPendientes) || 0, 'pendiente', 'pendientes'],
+                ['Parcial', Number(row.TotalParciales) || 0, 'parcial', 'parciales'],
+                ['No surtido', Number(row.TotalNoSurtidas) || 0, 'no surtida', 'no surtidas'],
+                ['Devuelta', Number(row.TotalDevueltas) || 0, 'devuelta', 'devueltas'],
+                ['Atendida', Number(row.TotalAtendidas) || 0, 'atendida', 'atendidas']
+            ];
+
+            const total = Number(row.TotalSolicitudes) || desglose.reduce((a, d) => a + d[1], 0);
+            const propio = (desglose.find(d => d[0] === data) || [null, 0])[1];
+
+            if (total > 1 && propio > 0) contador = ` ${propio}/${total}`;
+
+            const partes = desglose
+                .filter(d => d[1] > 0)
+                .map(d => `${d[1]} ${d[1] === 1 ? d[2] : d[3]}`);
+
+            if (partes.length > 1) tooltip = `${total} refacciones: ${partes.join(' · ')}`;
+        }
+
+        const titleAttr = tooltip ? ` title="${tooltip}"` : '';
+        return `<span class="badge ${cfg.color} badge-custom"${titleAttr}><i class="bi bi-${cfg.icon} me-1"></i>${data}${contador}</span>`;
     }
 
     _configurarEventosDataTable() {

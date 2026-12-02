@@ -444,6 +444,18 @@ namespace MantenimientosPTM
             [JsonProperty("TOTAL_ATENDIDAS")]
             public int TotalAtendidas { get; set; }
 
+            [JsonProperty("TOTAL_PARCIALES")]
+            public int TotalParciales { get; set; }
+
+            [JsonProperty("TOTAL_PENDIENTES")]
+            public int TotalPendientes { get; set; }
+
+            [JsonProperty("TOTAL_NO_SURTIDAS")]
+            public int TotalNoSurtidas { get; set; }
+
+            [JsonProperty("TOTAL_DEVUELTAS")]
+            public int TotalDevueltas { get; set; }
+
             [JsonProperty("TOTAL_PENDIENTE_DEVOLUCION")]
             public decimal totalPendienteDevolucion { get; set; }
 
