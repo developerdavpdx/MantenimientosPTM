@@ -2885,3 +2885,11 @@ QA-EXPLORADOR reviso de nuevo el modulo en :8081 con el paquete publicado. **Los
 
 - Se ajusto _renderEstatus para que el **tooltip del badge se muestre siempre** (antes solo cuando la OT tenia estados mezclados, y en un filtro de mes con OT homogeneas parecia que no funcionaba). Validado en :8081: Atendida 2/2 -> "2 refacciones: 2 atendidas"; No surtido 5/5 -> "5 refacciones: 5 no surtidas"; OTMP-012 conserva "5 refacciones: 1 no surtida · 1 devuelta · 3 atendidas". Publicado por el usuario. Commit 1e88854.
 - **TEST_JUNIO_2026: CERRADO.** Todo el paquete de refacciones aplicado, publicado y validado (2 barridos de QA). Bandejas de TEST limpias; export de ONPREMISE (TEST) al dia.
+
+## 55. 02/12/2026 - Oportunidad NO confirmada: TR/Neta/Scrap editables en filas NWSCALE
+
+- **Duda del usuario:** en las bitacoras, TR Fabricados / Produccion Neta Real / Total Scrap (Kg) se pueden capturar en INY pero **no en PVC** (ahi las filas vienen de NWSCALE y estan bloqueadas por diseno).
+- **Por que estan bloqueadas:** la fusion de NWSCALE reescribe esos 3 campos en **cada Buscar**; si se editaran sin mas, el valor se perderia en la siguiente busqueda y el KPI quedaria inconsistente.
+- **Validacion hecha (solo lectura, PTM :8083):** confirmadas editables todas las columnas de captura de TND en los 4 procesos (PVC p1, PEAD p1, Corrugado p1 e INY p2). Bloqueadas, por diseno: MTTO. PREVENTIVO, MTTO. CORRECTIVOS y HERRAMENTAL/TIEMPO MUERTO* (vienen de las OT). La edicion es con **doble clic**.
+- **Propuesta de override (NO aprobada):** marcar la fila como PRODUCCION_MANUAL = 1 al editar cualquiera de los tres campos, y que la fusion de NWSCALE respete esa marca. Implicaria: columna nueva en las 4 tablas, 8 SP (consultar/guardar), 4 modelos y JS en los 4 procesos. Se dejo **como oportunidad, sin confirmar con el usuario final**.
+- **Estado:** se habia empezado por PVC y **se revirtio** (produccion_pvc_refactor.js sin cambios); no se aplico nada en BD ni se publico nada. El DLL verificado contiene los cambios de refacciones (candado y validacion de devolucion) y **no** incluye PRODUCCION_MANUAL.
