@@ -2893,3 +2893,11 @@ QA-EXPLORADOR reviso de nuevo el modulo en :8081 con el paquete publicado. **Los
 - **Validacion hecha (solo lectura, PTM :8083):** confirmadas editables todas las columnas de captura de TND en los 4 procesos (PVC p1, PEAD p1, Corrugado p1 e INY p2). Bloqueadas, por diseno: MTTO. PREVENTIVO, MTTO. CORRECTIVOS y HERRAMENTAL/TIEMPO MUERTO* (vienen de las OT). La edicion es con **doble clic**.
 - **Propuesta de override (NO aprobada):** marcar la fila como PRODUCCION_MANUAL = 1 al editar cualquiera de los tres campos, y que la fusion de NWSCALE respete esa marca. Implicaria: columna nueva en las 4 tablas, 8 SP (consultar/guardar), 4 modelos y JS en los 4 procesos. Se dejo **como oportunidad, sin confirmar con el usuario final**.
 - **Estado:** se habia empezado por PVC y **se revirtio** (produccion_pvc_refactor.js sin cambios); no se aplico nada en BD ni se publico nada. El DLL verificado contiene los cambios de refacciones (candado y validacion de devolucion) y **no** incluye PRODUCCION_MANUAL.
+
+## 56. 02/12/2026 - Aplicacion en PTM_2022_FINAL y propuesta de despliegue
+
+- **PTM_2022_FINAL: los 5 SQL ejecutados por el usuario** (NO SURTIDO, candado, conciliacion OTMC-065, criterio neto y solicitante coherente). Scripts movidos a APLICADOS/PTM_2022_FINAL/ALMACEN/; PENDIENTES/ sin scripts.
+- **Export de ONPREMISE (PTM) actualizado** (regla §53): SpPdxMTTOGetBalanceOT, ActualizarSolicitudRefaccion, UpdateEstatusSolicitud, ActualizaMC, ActualizaMP, ConsultaSolicitudesRefaccionesMP y el nuevo SpPdxMTTOValidarSurtidoSAP, todos en formato CREATE PROCEDURE.
+- **Pendiente de publicar en PTM:** DLL + solicitud_refacciones_refactor.js + mantenimientos_correctivos_refactor.js + mantenimientos_preventivos_refactor.js + SolicitudRefacciones.css + SolicitudRefacciones.cshtml. Hasta entonces el listado no muestra los contadores nuevos (el modelo del DLL viejo los ignora) y no hay candado ni validaciones nuevas.
+- **Correccion del script de conciliacion:** se quito el bloque DO BEGIN ... END; del respaldo porque el cliente SQL lo pegaba con el CREATE TABLE y fallaba (syntax error near "CREATE"). El respaldo quedo como paso manual opcional.
+- **Oportunidad abierta (no confirmada):** override de TR/Neta/Scrap en filas NWSCALE — ver seccion 55.
