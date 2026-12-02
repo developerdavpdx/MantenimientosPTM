@@ -3669,7 +3669,11 @@ class SolicitudManager {
                 .filter(d => d[1] > 0)
                 .map(d => `${d[1]} ${d[1] === 1 ? d[2] : d[3]}`);
 
-            if (partes.length > 1) tooltip = `${total} refacciones: ${partes.join(' · ')}`;
+            // El tooltip se muestra SIEMPRE (aunque la OT sea de un solo estado),
+            // para que al posarse sobre el badge siempre haya una explicación.
+            if (partes.length > 0) {
+                tooltip = `${total} ${total === 1 ? 'refacción' : 'refacciones'}: ${partes.join(' · ')}`;
+            }
         }
 
         const titleAttr = tooltip
