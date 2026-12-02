@@ -113,6 +113,12 @@ class SolicitudRefaccionesApp {
 
             this._recargarDataTable();
         });
+
+        // ✅ Exportar el backorder de refacciones a Excel (respeta los filtros de pantalla)
+        $('#btnExportarBackorder').on('click', () => {
+            const exporter = new ExcelExporterBackorder(this.URLBase);
+            exporter.exportarConFormato();
+        });
     }
 
     configurarEventos() {
@@ -4068,6 +4074,917 @@ class BadgeManager {
         return `<span class="badge bg-${color} ${extraClass}">
                     <i class="bi bi-${icono} me-1"></i>${texto}
                 </span>`;
+    }
+}
+
+
+// ========================================
+// EXPORTADOR EXCEL - BACKORDER DE REFACCIONES
+// 4 hojas: Resumen, Backorder por articulo, Detalle por OT y Bitacora.
+// Usa los filtros de pantalla; el periodo se aplica por fecha de solicitud.
+// ========================================
+class ExcelExporterBackorder {
+    constructor(urlBase) {
+        this.urlBase = urlBase || 'Almacen';
+        this.COLOR = {
+            azul: '0066B3',
+            azulOscuro: '004A8F',
+            azulClaro: '1E9BD7',
+            azulSuave: 'EAF3FB',
+            borde: 'BFBFBF',
+            verdeFondo: 'DFF5E3',
+            verdeTexto: '1E7B34',
+            ambarFondo: 'FFF3CD',
+            ambarTexto: '8A6D00',
+            rojoFondo: 'F8D7DA',
+            rojoTexto: '8B1A1A',
+            grisFondo: 'E9ECEF',
+            grisTexto: '3A4149'
+        };
+    }
+
+    // ---------------------------------------------------------------
+    // Utilidades
+    // ---------------------------------------------------------------
+    _num(v) {
+        const n = Number(v);
+        return isNaN(n) ? 0 : n;
+    }
+
+    _fecha(v) {
+        if (!v) return null;
+        if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
+        const s = String(v).trim();
+
+        // El servidor manda la fecha/hora de Mexico SIN zona (ej. "2026-12-02T17:00:00").
+        // Se arma con componentes UTC para que Excel muestre la misma hora de pared
+        // (ExcelJS escribe el valor usando los componentes UTC del Date).
+        const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
+        if (m) {
+            return new Date(Date.UTC(
+                Number(m[1]), Number(m[2]) - 1, Number(m[3]),
+                Number(m[4] || 0), Number(m[5] || 0), Number(m[6] || 0)
+            ));
+        }
+
+        const d = new Date(s);
+        return isNaN(d.getTime()) ? null : d;
+    }
+
+    _fmtYmd(ymd) {
+        if (!ymd) return '—';
+        const p = String(ymd).split('-');
+        return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : String(ymd);
+    }
+
+    _persona(nombre, abrev) {
+        const n = (nombre || '').trim();
+        const a = (abrev || '').trim();
+        if (n && a) return `${n} (${a})`;
+        return n || a || '';
+    }
+
+    _estadoInfo(estado) {
+        switch (String(estado || '').toUpperCase()) {
+            case 'ATENDIDA': return { texto: '✔ Atendida', fill: this.COLOR.verdeFondo, font: this.COLOR.verdeTexto };
+            case 'PARCIAL': return { texto: '⏳ Parcial', fill: this.COLOR.ambarFondo, font: this.COLOR.ambarTexto };
+            case 'PENDIENTE': return { texto: '⚠ Pendiente', fill: 'FFF8E1', font: this.COLOR.ambarTexto };
+            case 'NO SURTIDO': return { texto: '✖ No surtida', fill: this.COLOR.rojoFondo, font: this.COLOR.rojoTexto };
+            case 'DEVUELTA': return { texto: '↩ Devuelta', fill: this.COLOR.grisFondo, font: this.COLOR.grisTexto };
+            default: return { texto: estado || '', fill: null, font: '000000' };
+        }
+    }
+
+    _accionInfo(accion) {
+        switch (String(accion || '').toUpperCase()) {
+            case 'SOLICITUD': return { texto: '✚ Solicitud', fill: this.COLOR.azulSuave, font: this.COLOR.azulOscuro };
+            case 'CAMBIO': return { texto: '✎ Cambio', fill: this.COLOR.ambarFondo, font: this.COLOR.ambarTexto };
+            case 'NO_SURTIDO': return { texto: '✖ No surtida', fill: this.COLOR.rojoFondo, font: this.COLOR.rojoTexto };
+            case 'AUTORIZA': return { texto: '✔ Autorizada', fill: this.COLOR.verdeFondo, font: this.COLOR.verdeTexto };
+            case 'RECHAZA': return { texto: '⊘ Rechazada', fill: this.COLOR.grisFondo, font: this.COLOR.grisTexto };
+            default: return { texto: accion || '', fill: null, font: '000000' };
+        }
+    }
+
+    _borde() {
+        const c = { style: 'thin', color: { argb: 'FF' + this.COLOR.borde } };
+        return { top: c, left: c, bottom: c, right: c };
+    }
+
+    _filtros() {
+        return {
+            FiltroFechaInicio: $('#FiltroFechaInicio').val() || null,
+            FiltroFechaFin: $('#FiltroFechaFin').val() || null,
+            FiltroOrdenTrabajo: $('#FiltroOrdenTrabajo').val() || null,
+            FiltroPlanta: $('#FiltroPlanta').val() || null,
+            FiltroNivelUrgencia: $('#FiltroNivelUrgencia').val() || null,
+            FiltroRefaccion: $('#FiltroRefaccion').val() || null
+        };
+    }
+
+    _normalizar(l) {
+        return {
+            id: l.ID_SOLICITUD,
+            ot: l.ORDEN_TRABAJO || '',
+            planta: l.PLANTA || '',
+            urgencia: l.NIVEL_URGENCIA || '',
+            fechaSolicitud: this._fecha(l.FECHA_SOLICITUD),
+            itemCode: l.ITEMCODE || '',
+            itemName: l.ITEMNAME || '',
+            umi: l.UMI || '',
+            cantidadFinal: this._num(l.CANTIDAD_FINAL),
+            estatusSolicitud: l.ESTATUS_SOLICITUD || '',
+            solicitante: l.SOLICITANTE_NOMBRE || '',
+            nomina: l.SOLICITANTE_NUMERO || '',
+            depto: l.SOLICITANTE_DEPTO || '',
+            refaccionInicial: l.REFACCION_INICIAL || '',
+            cantidadInicial: this._num(l.CANTIDAD_INICIAL),
+            fechaCambio: this._fecha(l.FECHA_CAMBIO),
+            fechaNoSurtido: this._fecha(l.FECHA_NO_SURTIDO),
+            fechaAutorizacion: this._fecha(l.FECHA_AUTORIZACION),
+            fechaUltimoCambio: this._fecha(l.FECHA_ULTIMO_CAMBIO),
+            ultimaAccion: l.ULTIMA_ACCION || '',
+            ultimoUsuario: l.ULTIMO_USUARIO || '',
+            entregada: this._num(l.CANTIDAD_ENTREGADA),
+            devuelta: this._num(l.CANTIDAD_DEVUELTA),
+            pendiente: this._num(l.CANTIDAD_PENDIENTE),
+            fechaEntrega: this._fecha(l.FECHA_ULTIMA_SALIDA),
+            fechaDevolucion: this._fecha(l.FECHA_ULTIMA_DEVOLUCION),
+            almacenistaEntrega: this._persona(l.ALMACENISTA_ENTREGA_NOMBRE, l.ALMACENISTA_ENTREGA_ABREV),
+            autoriza: this._persona(l.AUTORIZA_SALIDA_NOMBRE, l.AUTORIZA_SALIDA_ABREV),
+            recibeDevolucion: this._persona(l.RECIBE_DEVOLUCION_NOMBRE, l.RECIBE_DEVOLUCION_ABREV),
+            entregaDevolucion: this._persona(l.ENTREGA_DEVOLUCION_NOMBRE, l.ENTREGA_DEVOLUCION_ABREV),
+            folios: [l.FOLIOS_SALIDA, l.FOLIOS_DEVOLUCION].filter(Boolean).join(' / '),
+            aprobacion: l.APROBACION_MANTENIMIENTO || '',
+            motivoRechazo: l.MOTIVO_RECHAZO || '',
+            estado: String(l.ESTADO_LINEA || '').toUpperCase()
+        };
+    }
+
+    async _logoId(wb) {
+        try {
+            const resp = await fetch('Content/Images/LogoPTM.png', { cache: 'force-cache' });
+            if (!resp.ok) return null;
+            const buf = await resp.arrayBuffer();
+            const bytes = new Uint8Array(buf);
+            let bin = '';
+            for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+            return wb.addImage({ base64: btoa(bin), extension: 'png' });
+        } catch (e) {
+            return null;
+        }
+    }
+
+    _tituloHoja(ws, titulo, subtitulo, numCols) {
+        ws.mergeCells(1, 1, 1, numCols);
+        const t = ws.getCell(1, 1);
+        t.value = titulo;
+        t.font = { bold: true, size: 13, color: { argb: 'FFFFFFFF' } };
+        t.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + this.COLOR.azulOscuro } };
+        t.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+        ws.getRow(1).height = 26;
+
+        ws.mergeCells(2, 1, 2, numCols);
+        const s = ws.getCell(2, 1);
+        s.value = subtitulo;
+        s.font = { size: 9, italic: true, color: { argb: 'FF44546A' } };
+        s.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+        ws.getRow(2).height = 18;
+    }
+
+    _pintarEncabezado(ws, fila, numCols) {
+        const row = ws.getRow(fila);
+        row.height = 26;
+        for (let c = 1; c <= numCols; c++) {
+            const cell = row.getCell(c);
+            cell.font = { bold: true, size: 9, color: { argb: 'FFFFFFFF' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + this.COLOR.azul } };
+            cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+            cell.border = this._borde();
+        }
+    }
+
+    _bandas(ws, desde, hasta, numCols) {
+        for (let r = desde; r <= hasta; r++) {
+            const conFondo = ((r - desde) % 2 === 1);
+            for (let c = 1; c <= numCols; c++) {
+                const cell = ws.getRow(r).getCell(c);
+                cell.border = this._borde();
+                if (conFondo) {
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5F9FD' } };
+                }
+            }
+        }
+    }
+
+    _configImpresion(ws, filaTitulos) {
+        ws.pageSetup = {
+            orientation: 'landscape',
+            fitToPage: true,
+            fitToWidth: 1,
+            fitToHeight: 0,
+            paperSize: 9,
+            margins: { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
+            printTitlesRow: filaTitulos
+        };
+        ws.headerFooter = {
+            oddFooter: '&LPTM - Mantenimientos&R&P de &N'
+        };
+    }
+
+    // ---------------------------------------------------------------
+    // Exportacion
+    // ---------------------------------------------------------------
+    async exportarConFormato() {
+        if (typeof ExcelJS === 'undefined') {
+            console.error('ExcelJS no cargado');
+            alert('Error: la libreria de Excel no esta disponible.');
+            return;
+        }
+
+        try {
+            GlobalUtil.mostrarLoader(true);
+
+            const filtros = this._filtros();
+            const response = await $.ajax({
+                url: `/${this.urlBase}/GetBackorderRefacciones`,
+                type: 'POST',
+                data: filtros
+            });
+
+            if (!response || response.Status !== 'OK') {
+                throw new Error((response && response.Message) || 'No fue posible obtener los datos del reporte.');
+            }
+
+            const lineas = ((response.Data && response.Data.Lineas) || []).map(l => this._normalizar(l));
+            const bitacora = (response.Data && response.Data.Bitacora) || [];
+
+            if (lineas.length === 0) {
+                AlertManager.mostrar('No hay solicitudes de refaccion en el periodo seleccionado.', 'warning');
+                return;
+            }
+
+            const periodo = response.Periodo || { Inicio: filtros.FiltroFechaInicio, Fin: filtros.FiltroFechaFin };
+            const subtitulo = this._subtitulo(periodo, lineas, filtros);
+
+            const workbook = new ExcelJS.Workbook();
+            workbook.creator = 'PTM - Mantenimientos';
+            workbook.created = new Date();
+
+            const logoId = await this._logoId(workbook);
+
+            await this._hojaResumen(workbook, lineas, subtitulo, logoId);
+            this._hojaPorArticulo(workbook, lineas, subtitulo);
+            this._hojaDetalle(workbook, lineas, subtitulo);
+            this._hojaBitacora(workbook, bitacora, subtitulo);
+
+            const buffer = await workbook.xlsx.writeBuffer();
+            const blob = new Blob([buffer], {
+                type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            });
+
+            const hoy = new Date();
+            const dos = (n) => String(n).padStart(2, '0');
+            const stamp = `${hoy.getFullYear()}${dos(hoy.getMonth() + 1)}${dos(hoy.getDate())}_${dos(hoy.getHours())}${dos(hoy.getMinutes())}`;
+            const planta = filtros.FiltroPlanta || 'TODAS';
+            const nombreArchivo = `Backorder_Refacciones_P${planta}_${stamp}.xlsx`;
+
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = nombreArchivo;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+
+            AlertManager.mostrar('✔ Excel de backorder exportado correctamente', 'success');
+        } catch (error) {
+            console.error('Error al exportar el backorder:', error);
+            AlertManager.mostrar('Error al exportar el backorder: ' + error.message, 'warning');
+        } finally {
+            GlobalUtil.mostrarLoader(false);
+        }
+    }
+
+    _subtitulo(periodo, lineas, filtros) {
+        const plantas = [...new Set(lineas.map(l => l.planta).filter(Boolean))].sort();
+        const rango = `${this._fmtYmd(periodo.Inicio)} al ${this._fmtYmd(periodo.Fin)}`;
+        const partes = [
+            `Periodo (fecha de solicitud): ${rango}`,
+            `Planta: ${plantas.length ? plantas.join(', ') : 'Todas'}`,
+            `OT: ${filtros.FiltroOrdenTrabajo || 'Todas'}`,
+            `Urgencia: ${filtros.FiltroNivelUrgencia || 'Todas'}`
+        ];
+        return partes.join('   |   ');
+    }
+
+    // ---------------------------------------------------------------
+    // Hoja 1: Resumen
+    // ---------------------------------------------------------------
+    async _hojaResumen(wb, lineas, subtitulo, logoId) {
+        const ws = wb.addWorksheet('Resumen', { views: [{ showGridLines: false }] });
+        ws.columns = [
+            { width: 26 }, { width: 40 }, { width: 14 }, { width: 14 },
+            { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }
+        ];
+
+        // Encabezado
+        ws.mergeCells(1, 1, 1, 7);
+        const t = ws.getCell(1, 1);
+        t.value = 'REPORTE DE BACKORDER DE REFACCIONES';
+        t.font = { bold: true, size: 15, color: { argb: 'FFFFFFFF' } };
+        t.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + this.COLOR.azulOscuro } };
+        t.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+        ws.getRow(1).height = 34;
+
+        if (logoId !== null && logoId !== undefined) {
+            ws.addImage(logoId, { tl: { col: 7.1, row: 0.1 }, ext: { width: 110, height: 44 } });
+        }
+
+        ws.mergeCells(2, 1, 2, 8);
+        const s = ws.getCell(2, 1);
+        s.value = subtitulo;
+        s.font = { size: 9, italic: true, color: { argb: 'FF44546A' } };
+        s.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+        ws.getRow(2).height = 20;
+
+        ws.mergeCells(3, 1, 3, 8);
+        const gen = ws.getCell(3, 1);
+        gen.value = `Generado: ${new Date().toLocaleString('es-MX')}   |   Registros: ${lineas.length}`;
+        gen.font = { size: 9, color: { argb: 'FF7F7F7F' } };
+        gen.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+
+        // Totales
+        const totSolicitado = lineas.reduce((a, l) => a + l.cantidadFinal, 0);
+        const totEntregado = lineas.reduce((a, l) => a + l.entregada, 0);
+        const totDevuelto = lineas.reduce((a, l) => a + l.devuelta, 0);
+        const totPendiente = lineas.reduce((a, l) => a + l.pendiente, 0);
+        const neto = totEntregado - totDevuelto;
+        const pct = totSolicitado > 0 ? (neto / totSolicitado) : 0;
+        const ots = new Set(lineas.map(l => l.ot));
+        const noSurtidas = lineas.filter(l => l.estado === 'NO SURTIDO').length;
+
+        const kpis = [
+            { label: 'OTs con refacciones', valor: ots.size, fmt: '#,##0' },
+            { label: 'Lineas solicitadas', valor: lineas.length, fmt: '#,##0' },
+            { label: 'Piezas solicitadas', valor: totSolicitado, fmt: '#,##0' },
+            { label: 'Piezas entregadas', valor: totEntregado, fmt: '#,##0' },
+            { label: 'Piezas devueltas', valor: totDevuelto, fmt: '#,##0' },
+            { label: 'Piezas pendientes', valor: totPendiente, fmt: '#,##0' },
+            { label: '% surtido (neto)', valor: pct, fmt: '0.0%' },
+            { label: 'Lineas no surtidas', valor: noSurtidas, fmt: '#,##0' }
+        ];
+
+        const barra = (fila, texto) => {
+            ws.mergeCells(fila, 1, fila, 8);
+            const c = ws.getCell(fila, 1);
+            c.value = texto;
+            c.font = { bold: true, size: 10, color: { argb: 'FF' + this.COLOR.azulOscuro } };
+            c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + this.COLOR.azulSuave } };
+            c.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+            ws.getRow(fila).height = 22;
+        };
+
+        barra(5, 'INDICADORES DEL PERIODO');
+        const filasKpi = [6, 9];
+        const colsKpi = [1, 3, 5, 7];
+        kpis.forEach((k, i) => {
+            const fr = filasKpi[Math.floor(i / 4)];
+            const fc = colsKpi[i % 4];
+            ws.mergeCells(fr, fc, fr, fc + 1);
+            ws.mergeCells(fr + 1, fc, fr + 1, fc + 1);
+
+            const lbl = ws.getCell(fr, fc);
+            lbl.value = k.label;
+            lbl.font = { size: 9, bold: true, color: { argb: 'FF5A6B7B' } };
+            lbl.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F7FC' } };
+            lbl.alignment = { vertical: 'middle', horizontal: 'center' };
+            lbl.border = this._borde();
+
+            const val = ws.getCell(fr + 1, fc);
+            val.value = k.valor;
+            val.numFmt = k.fmt;
+            val.font = { size: 16, bold: true, color: { argb: 'FF' + this.COLOR.azul } };
+            val.alignment = { vertical: 'middle', horizontal: 'center' };
+            val.border = this._borde();
+        });
+        ws.getRow(7).height = 30;
+        ws.getRow(10).height = 30;
+
+        // Desglose por estatus
+        barra(12, 'DESGLOSE POR ESTATUS');
+        const hdr13 = ['Estatus', 'Lineas', 'Solicitado', 'Entregado', 'Devuelto', 'Pendiente'];
+        hdr13.forEach((h, i) => {
+            const cell = ws.getRow(13).getCell(i + 1);
+            cell.value = h;
+            cell.font = { bold: true, size: 9, color: { argb: 'FFFFFFFF' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + this.COLOR.azul } };
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            cell.border = this._borde();
+        });
+        ws.getRow(13).height = 22;
+
+        const ordenEstados = ['ATENDIDA', 'PARCIAL', 'PENDIENTE', 'NO SURTIDO', 'DEVUELTA'];
+        let fila = 14;
+        ordenEstados.forEach(est => {
+            const grupo = lineas.filter(l => l.estado === est);
+            if (grupo.length === 0) return;
+            const info = this._estadoInfo(est);
+            const vals = [
+                info.texto,
+                grupo.length,
+                grupo.reduce((a, l) => a + l.cantidadFinal, 0),
+                grupo.reduce((a, l) => a + l.entregada, 0),
+                grupo.reduce((a, l) => a + l.devuelta, 0),
+                grupo.reduce((a, l) => a + l.pendiente, 0)
+            ];
+            vals.forEach((v, i) => {
+                const cell = ws.getRow(fila).getCell(i + 1);
+                cell.value = v;
+                cell.border = this._borde();
+                cell.font = { size: 9, color: { argb: 'FF' + (i === 0 ? info.font : '000000') }, bold: i === 0 };
+                cell.alignment = { horizontal: i === 0 ? 'left' : 'right', vertical: 'middle', indent: i === 0 ? 1 : 0 };
+                if (i > 0) cell.numFmt = '#,##0';
+                if (i === 0 && info.fill) {
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + info.fill } };
+                }
+            });
+            fila++;
+        });
+
+        // Total del desglose
+        const totales = [
+            'TOTAL',
+            lineas.length,
+            totSolicitado,
+            totEntregado,
+            totDevuelto,
+            totPendiente
+        ];
+        totales.forEach((v, i) => {
+            const cell = ws.getRow(fila).getCell(i + 1);
+            cell.value = v;
+            cell.border = this._borde();
+            cell.font = { size: 9, bold: true };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE3EDF7' } };
+            cell.alignment = { horizontal: i === 0 ? 'left' : 'right', vertical: 'middle', indent: i === 0 ? 1 : 0 };
+            if (i > 0) cell.numFmt = '#,##0';
+        });
+
+        // Top 10 articulos con mas pendiente
+        const inicioTop = fila + 2;
+        barra(inicioTop, 'TOP 10 ARTICULOS CON MAS PENDIENTE');
+
+        const porArticulo = this._agregarPorArticulo(lineas);
+        const top = porArticulo.slice().sort((a, b) => b.pendiente - a.pendiente).slice(0, 10);
+
+        const hdrTop = ['Articulo', 'Descripcion', 'Pendiente', 'Solicitado', 'Entregado'];
+        hdrTop.forEach((h, i) => {
+            const cell = ws.getRow(inicioTop + 1).getCell(i + 1);
+            cell.value = h;
+            cell.font = { bold: true, size: 9, color: { argb: 'FFFFFFFF' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + this.COLOR.azul } };
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            cell.border = this._borde();
+        });
+
+        let filaTop = inicioTop + 2;
+        top.forEach((a, idx) => {
+            const vals = [a.itemCode, a.itemName, a.pendiente, a.solicitado, a.entregado];
+            vals.forEach((v, i) => {
+                const cell = ws.getRow(filaTop).getCell(i + 1);
+                cell.value = v;
+                cell.border = this._borde();
+                cell.font = { size: 9 };
+                cell.alignment = { horizontal: i >= 2 ? 'right' : 'left', vertical: 'middle' };
+                if (i >= 2) cell.numFmt = '#,##0';
+                if ((idx % 2) === 1) {
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5F9FD' } };
+                }
+            });
+            if (a.pendiente > 0) {
+                ws.getRow(filaTop).getCell(3).font = { size: 9, bold: true, color: { argb: 'FF' + this.COLOR.rojoTexto } };
+            }
+            filaTop++;
+        });
+
+        // Leyenda
+        const filaLeyenda = filaTop + 1;
+        ws.mergeCells(filaLeyenda, 1, filaLeyenda, 8);
+        const ley = ws.getCell(filaLeyenda, 1);
+        ley.value = 'Semáforo:  ✔ Atendida   ⏳ Parcial   ⚠ Pendiente   ✖ No surtida   ↩ Devuelta';
+        ley.font = { size: 9, color: { argb: 'FF44546A' } };
+        ley.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+
+        ws.mergeCells(filaLeyenda + 1, 1, filaLeyenda + 1, 8);
+        const nota = ws.getCell(filaLeyenda + 1, 1);
+        nota.value = 'Nota: el historial de cambios (solicitado inicial vs modificado) empieza el 02/12/2026. Las solicitudes anteriores muestran su valor actual como inicial (origen BACKFILL).';
+        nota.font = { size: 8, italic: true, color: { argb: 'FF7F7F7F' } };
+        nota.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, wrapText: true };
+        ws.getRow(filaLeyenda + 1).height = 26;
+
+        ws.pageSetup = { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1, paperSize: 9 };
+    }
+
+    _agregarPorArticulo(lineas) {
+        const mapa = new Map();
+        lineas.forEach(l => {
+            const key = l.itemCode || '(sin codigo)';
+            if (!mapa.has(key)) {
+                mapa.set(key, {
+                    itemCode: key,
+                    itemName: l.itemName,
+                    umi: l.umi,
+                    ots: new Set(),
+                    solicitado: 0,
+                    inicial: 0,
+                    entregado: 0,
+                    devuelto: 0,
+                    pendiente: 0,
+                    lineas: 0,
+                    noSurtidas: 0
+                });
+            }
+            const a = mapa.get(key);
+            a.ots.add(l.ot);
+            a.solicitado += l.cantidadFinal;
+            a.inicial += l.cantidadInicial;
+            a.entregado += l.entregada;
+            a.devuelto += l.devuelta;
+            a.pendiente += l.pendiente;
+            a.lineas += 1;
+            if (l.estado === 'NO SURTIDO') a.noSurtidas += 1;
+            if (!a.itemName && l.itemName) a.itemName = l.itemName;
+            if (!a.umi && l.umi) a.umi = l.umi;
+        });
+        return Array.from(mapa.values()).map(a => ({
+            itemCode: a.itemCode,
+            itemName: a.itemName,
+            umi: a.umi,
+            numOts: a.ots.size,
+            solicitado: a.solicitado,
+            inicial: a.inicial,
+            entregado: a.entregado,
+            devuelto: a.devuelto,
+            pendiente: a.pendiente,
+            lineas: a.lineas,
+            noSurtidas: a.noSurtidas
+        }));
+    }
+
+    // ---------------------------------------------------------------
+    // Hoja 2: Backorder por articulo
+    // ---------------------------------------------------------------
+    _hojaPorArticulo(wb, lineas, subtitulo) {
+        const ws = wb.addWorksheet('Backorder por articulo', {
+            views: [{ state: 'frozen', ySplit: 3, xSplit: 2 }]
+        });
+
+        const cols = [
+            { h: 'Articulo', w: 15 },
+            { h: 'Descripcion', w: 52 },
+            { h: 'UM', w: 8 },
+            { h: 'OTs', w: 7 },
+            { h: 'Solicitado', w: 12 },
+            { h: 'Modificado', w: 12 },
+            { h: 'Entregado', w: 12 },
+            { h: 'Devuelto', w: 12 },
+            { h: 'Pendiente', w: 12 },
+            { h: '% Surtido', w: 11 },
+            { h: 'Estado', w: 15 }
+        ];
+        cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.w; });
+
+        this._tituloHoja(ws, 'BACKORDER POR ARTICULO', subtitulo, cols.length);
+
+        const hdr = 3;
+        cols.forEach((c, i) => { ws.getRow(hdr).getCell(i + 1).value = c.h; });
+        this._pintarEncabezado(ws, hdr, cols.length);
+
+        const datos = this._agregarPorArticulo(lineas)
+            .sort((a, b) => (b.pendiente - a.pendiente) || a.itemCode.localeCompare(b.itemCode));
+
+        let fila = hdr + 1;
+        datos.forEach(a => {
+            const pct = a.solicitado > 0 ? ((a.entregado - a.devuelto) / a.solicitado) : 0;
+            const estado = this._estadoArticulo(a);
+            const info = this._estadoInfo(estado);
+
+            const row = ws.getRow(fila);
+            const valores = [
+                a.itemCode, a.itemName, a.umi, a.numOts,
+                a.inicial, a.solicitado, a.entregado, a.devuelto, a.pendiente,
+                pct, info.texto
+            ];
+
+            valores.forEach((v, i) => {
+                const cell = row.getCell(i + 1);
+                cell.value = v;
+                cell.font = { size: 9 };
+                cell.border = this._borde();
+                cell.alignment = {
+                    horizontal: (i >= 3 && i <= 9) ? 'right' : 'left',
+                    vertical: 'middle',
+                    wrapText: i === 1,
+                    indent: (i === 0 || i === 1 || i === 10) ? 1 : 0
+                };
+                if (i === 9) cell.numFmt = '0.0%';
+                if (i >= 3 && i <= 8) cell.numFmt = '#,##0';
+                if (i === 10) {
+                    cell.font = { size: 9, bold: true, color: { argb: 'FF' + info.font } };
+                    if (info.fill) {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + info.fill } };
+                    }
+                }
+                if ((fila - hdr) % 2 === 0 && i !== 10) {
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5F9FD' } };
+                }
+            });
+
+            if (a.pendiente > 0) {
+                row.getCell(9).font = { size: 9, bold: true, color: { argb: 'FF' + this.COLOR.rojoTexto } };
+            }
+            fila++;
+        });
+
+        // Total
+        const tot = datos.reduce((acc, a) => {
+            acc.solicitado += a.solicitado;
+            acc.inicial += a.inicial;
+            acc.entregado += a.entregado;
+            acc.devuelto += a.devuelto;
+            acc.pendiente += a.pendiente;
+            acc.ots += a.numOts;
+            return acc;
+        }, { solicitado: 0, inicial: 0, entregado: 0, devuelto: 0, pendiente: 0, ots: 0 });
+
+        const filaTot = fila;
+        ['TOTAL', '', '', tot.ots, tot.inicial, tot.solicitado, tot.entregado, tot.devuelto, tot.pendiente,
+            tot.solicitado > 0 ? ((tot.entregado - tot.devuelto) / tot.solicitado) : 0, '']
+            .forEach((v, i) => {
+                const cell = ws.getRow(filaTot).getCell(i + 1);
+                cell.value = v === '' ? null : v;
+                cell.font = { size: 9, bold: true };
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE3EDF7' } };
+                cell.border = this._borde();
+                cell.alignment = { horizontal: (i >= 3 && i <= 9) ? 'right' : 'left', vertical: 'middle', indent: (i === 0) ? 1 : 0 };
+                if (i >= 3 && i <= 8) cell.numFmt = '#,##0';
+                if (i === 9) cell.numFmt = '0.0%';
+            });
+
+        ws.autoFilter = { from: { row: hdr, column: 1 }, to: { row: hdr, column: cols.length } };
+        this._configImpresion(ws, `${this._rangoTitulos(hdr)}`);
+    }
+
+    _rangoTitulos(hdr) {
+        return `1:${hdr}`;
+    }
+
+    _estadoArticulo(a) {
+        if (a.pendiente > 0) return 'PENDIENTE';
+        if (a.noSurtidas >= a.lineas) return 'NO SURTIDO';
+        if (a.entregado > 0 && a.devuelto >= a.entregado) return 'DEVUELTA';
+        return 'ATENDIDA';
+    }
+
+    // ---------------------------------------------------------------
+    // Hoja 3: Detalle por OT
+    // ---------------------------------------------------------------
+    _hojaDetalle(wb, lineas, subtitulo) {
+        const ws = wb.addWorksheet('Detalle por OT', {
+            views: [{ state: 'frozen', ySplit: 3, xSplit: 2 }]
+        });
+
+        const cols = [
+            { h: 'Planta', w: 7 },
+            { h: 'OT', w: 13 },
+            { h: 'Codigo', w: 14 },
+            { h: 'Descripcion', w: 40 },
+            { h: 'UM', w: 6 },
+            { h: 'Urgencia', w: 11 },
+            { h: 'Solicitado inicial', w: 10 },
+            { h: 'Modificado', w: 10 },
+            { h: 'Dif.', w: 7 },
+            { h: 'Entregado', w: 10 },
+            { h: 'Devuelto', w: 10 },
+            { h: 'Pendiente', w: 10 },
+            { h: 'Estatus', w: 15 },
+            { h: 'Fecha solicitud', w: 12 },
+            { h: 'Fecha modificacion', w: 14 },
+            { h: 'Fecha entrega', w: 14 },
+            { h: 'Fecha devolucion', w: 14 },
+            { h: 'Quien solicita', w: 30 },
+            { h: 'Nomina', w: 9 },
+            { h: 'Departamento', w: 22 },
+            { h: 'Autoriza (salida)', w: 30 },
+            { h: 'Almacenista entrega', w: 30 },
+            { h: 'Recibe devolucion', w: 30 },
+            { h: 'Entrega devolucion', w: 30 },
+            { h: 'Folios SAP', w: 22 },
+            { h: 'Aprob. mtto.', w: 9 },
+            { h: 'Rechazo devolucion', w: 26 }
+        ];
+        cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.w; });
+
+        this._tituloHoja(ws, 'DETALLE POR ORDEN DE TRABAJO', subtitulo, cols.length);
+
+        const hdr = 3;
+        cols.forEach((c, i) => { ws.getRow(hdr).getCell(i + 1).value = c.h; });
+        this._pintarEncabezado(ws, hdr, cols.length);
+
+        let fila = hdr + 1;
+        lineas.forEach((l, idx) => {
+            const info = this._estadoInfo(l.estado);
+            const fechas = {
+                14: l.fechaSolicitud,
+                15: l.fechaUltimoCambio,
+                16: l.fechaEntrega,
+                17: l.fechaDevolucion
+            };
+
+            const valores = [
+                l.planta,
+                l.ot,
+                l.itemCode,
+                l.itemName,
+                l.umi,
+                l.urgencia,
+                l.cantidadInicial,
+                l.cantidadFinal,
+                l.cantidadFinal - l.cantidadInicial,
+                l.entregada,
+                l.devuelta,
+                l.pendiente,
+                info.texto,
+                null, null, null, null,
+                l.solicitante,
+                l.nomina,
+                l.depto,
+                l.autoriza,
+                l.almacenistaEntrega,
+                l.recibeDevolucion,
+                l.entregaDevolucion,
+                l.folios,
+                l.aprobacion,
+                l.motivoRechazo
+            ];
+
+            valores.forEach((v, i) => {
+                const n = i + 1;
+                const cell = ws.getRow(fila).getCell(n);
+                cell.value = v;
+                cell.font = { size: 9 };
+                cell.border = this._borde();
+                cell.alignment = {
+                    horizontal: (n >= 7 && n <= 12) ? 'right' : (n === 1 || n === 5 || n === 26) ? 'center' : 'left',
+                    vertical: 'top',
+                    wrapText: (n === 4 || n === 18 || n === 20 || n === 21 || n === 22 || n === 23 || n === 24 || n === 27)
+                };
+                if (n >= 7 && n <= 12) cell.numFmt = '#,##0';
+                if (n === 9) cell.numFmt = '+#,##0;-#,##0;0';
+                if (n === 13) {
+                    cell.font = { size: 9, bold: true, color: { argb: 'FF' + info.font } };
+                    if (info.fill) {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + info.fill } };
+                    }
+                }
+                if ((idx % 2) === 1 && n !== 13) {
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5F9FD' } };
+                }
+            });
+
+            // Fechas con formato
+            Object.keys(fechas).forEach(k => {
+                const n = Number(k);
+                const cell = ws.getRow(fila).getCell(n);
+                const f = fechas[k];
+                if (f) {
+                    cell.value = f;
+                    cell.numFmt = (n === 14) ? 'dd/mm/yyyy' : 'dd/mm/yyyy hh:mm';
+                    cell.alignment = { horizontal: 'center', vertical: 'top' };
+                } else {
+                    cell.value = '';
+                }
+            });
+
+            if (l.pendiente > 0) {
+                ws.getRow(fila).getCell(12).font = { size: 9, bold: true, color: { argb: 'FF' + this.COLOR.rojoTexto } };
+            }
+
+            fila++;
+        });
+
+        ws.autoFilter = { from: { row: hdr, column: 1 }, to: { row: hdr, column: cols.length } };
+        this._configImpresion(ws, `${this._rangoTitulos(hdr)}`);
+    }
+
+    // ---------------------------------------------------------------
+    // Hoja 4: Bitacora de cambios
+    // ---------------------------------------------------------------
+    _hojaBitacora(wb, bitacora, subtitulo) {
+        const ws = wb.addWorksheet('Bitacora de cambios', {
+            views: [{ state: 'frozen', ySplit: 3, xSplit: 2 }]
+        });
+
+        const cols = [
+            { h: 'ID', w: 8 },
+            { h: 'OT', w: 13 },
+            { h: 'Accion', w: 15 },
+            { h: 'Fecha', w: 16 },
+            { h: 'Usuario', w: 30 },
+            { h: 'Articulo anterior', w: 14 },
+            { h: 'Articulo nuevo', w: 14 },
+            { h: 'Desc. anterior', w: 34 },
+            { h: 'Desc. nueva', w: 34 },
+            { h: 'Cant. anterior', w: 10 },
+            { h: 'Cant. nueva', w: 10 },
+            { h: 'Estatus anterior', w: 14 },
+            { h: 'Estatus nuevo', w: 14 },
+            { h: 'Origen', w: 10 },
+            { h: 'Comentarios', w: 40 }
+        ];
+        cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.w; });
+
+        this._tituloHoja(ws, 'BITACORA DE CAMBIOS DE LA SOLICITUD', subtitulo, cols.length);
+
+        const hdr = 3;
+        cols.forEach((c, i) => { ws.getRow(hdr).getCell(i + 1).value = c.h; });
+        this._pintarEncabezado(ws, hdr, cols.length);
+
+        const datos = (bitacora || []).slice().sort((a, b) => {
+            const fa = this._fecha(a.FECHA);
+            const fb = this._fecha(b.FECHA);
+            return (fb ? fb.getTime() : 0) - (fa ? fa.getTime() : 0);
+        });
+
+        let fila = hdr + 1;
+        datos.forEach((b, idx) => {
+            const info = this._accionInfo(b.ACCION);
+            const f = this._fecha(b.FECHA);
+            const usuario = b.USUARIO_NOMBRE
+                ? `${b.USUARIO_NOMBRE}${b.USUARIO ? ' (' + b.USUARIO + ')' : ''}`
+                : (b.USUARIO || '');
+
+            const valores = [
+                b.ID_BITACORA,
+                b.ORDEN_TRABAJO,
+                info.texto,
+                null,
+                usuario,
+                b.REFACCION_ANTERIOR || '',
+                b.REFACCION_NUEVA || '',
+                b.ITEM_ANTERIOR || '',
+                b.ITEM_NUEVO || '',
+                b.CANTIDAD_ANTERIOR,
+                b.CANTIDAD_NUEVA,
+                b.ESTATUS_ANTERIOR || '',
+                b.ESTATUS_NUEVO || '',
+                b.ORIGEN || '',
+                b.COMENTARIOS || ''
+            ];
+
+            valores.forEach((v, i) => {
+                const n = i + 1;
+                const cell = ws.getRow(fila).getCell(n);
+                cell.value = v === undefined ? null : v;
+                cell.font = { size: 9 };
+                cell.border = this._borde();
+                cell.alignment = {
+                    horizontal: (n === 1 || n === 10 || n === 11) ? 'center' : 'left',
+                    vertical: 'top',
+                    wrapText: (n === 5 || n === 8 || n === 9 || n === 15)
+                };
+                if (n === 3) {
+                    cell.font = { size: 9, bold: true, color: { argb: 'FF' + info.font } };
+                    if (info.fill) {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + info.fill } };
+                    }
+                }
+                if ((idx % 2) === 1 && n !== 3) {
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5F9FD' } };
+                }
+            });
+
+            const cellFecha = ws.getRow(fila).getCell(4);
+            if (f) {
+                cellFecha.value = f;
+                cellFecha.numFmt = 'dd/mm/yyyy hh:mm';
+                cellFecha.alignment = { horizontal: 'center', vertical: 'top' };
+            }
+
+            fila++;
+        });
+
+        if (datos.length === 0) {
+            ws.mergeCells(hdr + 1, 1, hdr + 1, cols.length);
+            const vacio = ws.getCell(hdr + 1, 1);
+            vacio.value = 'Sin cambios registrados en el periodo (el historial empieza el 02/12/2026).';
+            vacio.font = { size: 9, italic: true, color: { argb: 'FF7F7F7F' } };
+            vacio.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+        }
+
+        ws.autoFilter = { from: { row: hdr, column: 1 }, to: { row: hdr, column: cols.length } };
+        this._configImpresion(ws, `${this._rangoTitulos(hdr)}`);
     }
 }
 

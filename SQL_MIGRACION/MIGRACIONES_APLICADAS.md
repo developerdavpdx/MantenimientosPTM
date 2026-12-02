@@ -1,4 +1,4 @@
-# Bitácora de migraciones aplicadas
+﻿# Bitácora de migraciones aplicadas
 
 Última actualización: 02/12/2026
 Responsable de la reorganización: sesión OpenCode
@@ -61,6 +61,7 @@ Nota: “Aplicado/validado” significa que el usuario confirmó su ejecución/v
 | 01/12/2026 | TEST_JUNIO_2026 | Refacciones: "No surtir" (estatus `NO SURTIDO`) en los 5 SP de liberación | Aplicado/validado en portal | `NO SURTIDO` se suma a `ELIMINADA`/`CERRADA` en `SpPdxMTTOGetBalanceOT`, `SpPdxMTTOActualizarSolicitudRefaccion`, `SpPdxMTTOUpdateEstatusSolicitud`, `SpPdxMTTOActualizaMC` y `SpPdxMTTOActualizaMP`. Además `SpPdxMTTOActualizarSolicitudRefaccion` devuelve `ESTATUS_OT = 'LIBERADA'` (antes `'COMPLETADA'`) cuando ya no bloquea nada. Pruebas en `OTMC-008`: 1 de 3 no surtida sigue en 3, las 3 pasan a **2 Liberado**; con **surtido parcial** (1 de 2, `DocEntry 131315`) también libera; `OTMC-010` (surtida + devuelta) queda en 2. `APLICADOS/TEST_JUNIO_2026/ALMACEN/20261201_REFACCIONES_NO_SURTIDO_TEST_JUNIO_2026.sql` |
 | 01/12/2026 | App (JS + vista + controller) | Refacciones: botón "No surtir" (individual y masivo) en Almacén → Solicitud de Refacciones | Publicado en TEST (JS + vista); DLL pendiente de republicar | Se quita "Eliminar refacción"; badge "No surtido por almacén" en el modal de la OT (correctivos y preventivos). El controller `ActualizarRefaccionOT` ya no repite el update de la OT con `SpPdxMTTOActualizaMC/MP` (mandaba 4 parámetros a un SP de 3 → `too many arguments`); conserva el aviso SignalR. |
 | — | PTM_2022_FINAL | Mismo paquete "No surtir" | **Pendiente de aplicar** (producción, solo consulta) | Script listo en `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261201_REFACCIONES_NO_SURTIDO_PTM_2022_FINAL.sql`. Publicar con el JS de refacciones, el de correctivos/preventivos, la vista y el DLL. |
+| 02/12/2026 | TEST_JUNIO_2026 | Refacciones: historial de cambios + reporte de backorder (Excel) | **Aplicado en TEST** por el usuario; pendiente validar en portal y publicar | Tabla nueva `PdxMTTOBitacoraSolicitudesRefacciones` (con backfill `ORIGEN='BACKFILL'`); `SpPdxMTTOInsertarSolicitudRefaccion` y `SpPdxMTTOActualizarSolicitudRefaccion` registran cada cambio con usuario y fecha; nuevos `SpPdxMTTORptBackorderRefacciones` y `SpPdxMTTORptBitacoraRefacciones`. Scripts en `APLICADOS/TEST_JUNIO_2026/ALMACEN/20261202_*`. PTM: pendiente (`PENDIENTES/PTM_2022_FINAL/ALMACEN/20261202_*`). |
 
 ## Detalle de los cambios clave
 
@@ -330,7 +331,23 @@ Motivo: contienen versiones anteriores del SP de rango. La versión vigente est�
 - **Conciliacion OTMC-065:** script re-ejecutable que registra las salidas de SAP que no tienen movimiento, toma fecha/cantidades/centro de costos del propio documento y las abreviaturas de `IGE1."U_ALMACENISTA"` / `"U_EMPLEADO"` recortadas a 30 (esas salidas se hicieron sin abreviatura). Deja respaldo en `TMP_BAK_MOVS_OTMC065_20261202`. Incluye el barrido de lectura para detectar otros casos.
 - **Publicacion:** DLL + `solicitud_refacciones_refactor.js` (copias en `SCRIPTJS_MIGRACION_RAPIDA/{TEST_JUNIO_2026,PTM_2022_FINAL}`).
 
+## 2026-12-02 - Refacciones: historial de cambios y reporte de backorder (Excel)
+
+- **Requerimiento:** en Almacen -> Solicitud de Refacciones, un reporte exportable a Excel con lo solicitado inicialmente, lo modificado, lo entregado y lo devuelto por articulo, con fechas y responsables (solicita, autoriza, almacenista que entrega y recibe).
+- **Hallazgo:** `SpPdxMTTOActualizarSolicitudRefaccion` **sobrescribia** `REFACCION_SOLICITADA` y `CANTIDAD` (cambiar refaccion, no surtir y la autorizacion de mantenimiento), sin historial ni fecha de modificacion. Sin cambio de BD el reporte no podia mostrar "inicial vs modificado".
+- **BD (TEST aplicado por el usuario el 02/12/2026; PTM pendiente):**
+  - Tabla nueva `PdxMTTOBitacoraSolicitudesRefacciones` (append-only; `ACCION` = `SOLICITUD` / `CAMBIO` / `NO_SURTIDO` / `AUTORIZA` / `RECHAZA`, con valores anterior/nuevo, usuario, fecha y `ORIGEN`).
+  - Backfill: una fila `SOLICITUD` por solicitud existente con `ORIGEN='BACKFILL'` (los cambios previos no son recuperables; el Excel lo advierte).
+  - `SpPdxMTTOInsertarSolicitudRefaccion` y `SpPdxMTTOActualizarSolicitudRefaccion` (`ALTER PROCEDURE`) registran el historial; solo insertan cuando el valor realmente cambio.
+  - `SpPdxMTTORptBackorderRefacciones` y `SpPdxMTTORptBitacoraRefacciones` (nuevos): una fila por linea con inicial/modificado, entregado/devuelto/pendiente **neto**, fechas, solicitante, autoriza salida (`RECIBE`), almacenista que entrega (`ENTREGA`), recibe/entrega de devolucion, folios SAP (`OIGE`/`OIGN`) y estatus por prioridad. Movimientos en subconsultas pre-agregadas (sin duplicar lineas).
+- **Codigo:** `AccesoDatosAlmacen` (constantes `GCRptBackorderRefacciones`/`GCRptBitacoraRefacciones` + modelos `BackorderRefaccionLIST`/`BackorderBitacoraLIST`), `AlmacenController.GetBackorderRefacciones`, clase `ExcelExporterBackorder` en `solicitud_refacciones_refactor.js` (4 hojas con ExcelJS) y boton "Exportar Excel" en `SolicitudRefacciones.cshtml`.
+- **Decisiones:** periodo por `FECHA_SOLICITUD`; "quien autoriza" = firma Autoriza del vale (campo `RECIBE` de la salida); 4 hojas sin graficas (Resumen con tarjetas de KPI, Backorder por articulo, Detalle por OT y Bitacora).
+- **Validacion local:** compila (MSBuild OK) y el Excel se genero en un arnes local con ExcelJS 4.3 (4 hojas, estilos, autofiltro, fechas sin corrimiento). **Falta la prueba en portal y la publicacion.**
+- **Scripts:** `APLICADOS/TEST_JUNIO_2026/ALMACEN/20261202_*` (aplicados). `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261202_*` (listos, sin aplicar).
+
 ## Pendientes SQL
+
+- **2026-12-02 (refacciones / backorder):** **TEST_JUNIO_2026 aplicado** (`APLICADOS/TEST_JUNIO_2026/ALMACEN/20261202_*`); falta validar en portal y publicar DLL + JS + vista. **PTM_2022_FINAL pendiente** (`PENDIENTES/PTM_2022_FINAL/ALMACEN/20261202_*`): tabla nueva + 4 SP (2 `ALTER` + 2 `CREATE`).
 
 - **2026-12-02 (refacciones / abreviatura):** **TEST aplicado** (2026-12-02) → `APLICADOS/TEST_JUNIO_2026/ALMACEN/20261202_*` (candado, conciliación y **listado sin duplicar**). **PTM_2022_FINAL pendiente**: los 3 scripts en `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261202_*` (produccion: la conciliacion requiere autorizacion).
 - **PTM_2022_FINAL "No surtir" (01/12):** `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261201_REFACCIONES_NO_SURTIDO_PTM_2022_FINAL.sql`, **sin aplicar**.

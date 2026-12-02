@@ -1,6 +1,6 @@
 ﻿# Contexto de sesión — MantenimientosPTM
 
-**Fecha:** 02/12/2026 (última sesión: 02/12/2026, ver sección 57)  
+**Fecha:** 02/12/2026 (última sesión: 02/12/2026, ver sección 58)  
 **Repositorio:** `C:\Paradox\DEVELOPMENT\MantenimientosPTM`
 
 ---
@@ -2954,3 +2954,46 @@ Cuando el usuario diga **"Actualiza el contexto por favor"**:
 - **Bandejas limpias:** se borraron `SCRIPTJS_MIGRACION_RAPIDA/{TEST_JUNIO_2026,PTM_2022_FINAL}`, `CSS_MIGRACION_RAPIDA/PTM_2022_FINAL` y `VIEWS_MIGRACION_RAPIDA/PTM_2022_FINAL` (todo publicado).
 - **Quedan** solo las copias de `DBADMIN` en las tres bandejas (esquema descartado); se pueden borrar cuando el usuario lo indique.
 - **Estado:** refacciones queda publicado y validado en TEST y en PTM. Pendiente de ejercitar en produccion (requiere guardar): candado de salida duplicada y validaciones de abreviatura / devolucion.
+
+---
+
+## 58. Sesion 02/12/2026 - Refacciones: historial de cambios y reporte de backorder (Excel)
+
+### A. Requerimiento
+
+En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo que se solicito inicialmente, lo que se modifico, lo que se entrego y lo que se devolvio por cada articulo, agrupado, con fecha de solicitud, fecha de modificacion, fecha de entrega, quien solicita, quien autoriza y el almacenista que entrega y recibe. Debe generarse en el periodo seleccionado.
+
+### B. Hallazgo
+
+`SpPdxMTTOActualizarSolicitudRefaccion` **sobrescribia** `REFACCION_SOLICITADA` y `CANTIDAD` (cambiar refaccion, no surtir y la aprobacion de mantenimiento); no habia historial ni fecha de modificacion. Sin cambio de BD el reporte no podia mostrar "inicial vs modificado". El resto de los datos si existia: `PdxMTTOMovimientosAlmacen` (salidas/devoluciones con `ENTREGA`/`RECIBE`, `CANTIDAD_REAL`, `FECHA_INGRESO` y `DOCENTRY`) y los folios en `OIGE`/`OIGN`.
+
+### C. Cambios aplicados
+
+- **BD (TEST_JUNIO_2026 aplicado por el usuario el 02/12/2026):**
+  - Tabla nueva `PdxMTTOBitacoraSolicitudesRefacciones` (append-only, `ACCION` = `SOLICITUD`/`CAMBIO`/`NO_SURTIDO`/`AUTORIZA`/`RECHAZA`, valores anterior/nuevo, usuario, fecha y `ORIGEN`) + indice por `ORDEN_TRABAJO`/`ID_SOLICITUD`/`FECHA`.
+  - **Backfill:** una fila `SOLICITUD` por solicitud existente con `ORIGEN='BACKFILL'` (los cambios previos no son recuperables; el Excel lo advierte en el Resumen).
+  - `SpPdxMTTOInsertarSolicitudRefaccion` y `SpPdxMTTOActualizarSolicitudRefaccion` (`ALTER PROCEDURE`): registran el historial y solo insertan cuando el valor cambio.
+  - `SpPdxMTTORptBackorderRefacciones` (nuevo): una fila por linea con inicial/modificado, entregado/devuelto/pendiente **neto**, fechas, solicitante (nombre/nomina/depto), autoriza salida (`RECIBE`), almacenista que entrega (`ENTREGA`), recibe/entrega de devolucion, folios SAP y estatus por prioridad. Movimientos en subconsultas pre-agregadas (sin duplicar lineas).
+  - `SpPdxMTTORptBitacoraRefacciones` (nuevo): cambios de las solicitudes del periodo.
+- **C#:** `AccesoDatosAlmacen` (constantes `GCRptBackorderRefacciones` y `GCRptBitacoraRefacciones` + modelos `BackorderRefaccionLIST` y `BackorderBitacoraLIST`); `AlmacenController.GetBackorderRefacciones` (POST, mismos filtros del listado, sin paginar; sin fechas usa el mes actual).
+- **JS:** clase `ExcelExporterBackorder` en `solicitud_refacciones_refactor.js` (4 hojas con ExcelJS: Resumen con tarjetas de KPI **sin graficas**, Backorder por articulo, Detalle por OT y Bitacora) + handler del boton.
+- **Vista:** boton **Exportar Excel** en el header de `SolicitudRefacciones.cshtml`.
+- **Scripts:** `APLICADOS/TEST_JUNIO_2026/ALMACEN/20261202_ALMACEN_BACKORDER_BITACORA_TEST_JUNIO_2026.sql` y `..._RPT_BACKORDER_REFACCIONES_TEST_JUNIO_2026.sql`. PTM listo en `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261202_*`.
+
+### D. Decisiones del usuario
+
+1. Historial en **tabla de bitacora nueva** (no columnas en la tabla actual).
+2. "Quien autoriza" = **firma Autoriza del vale** (campo `RECIBE` de la salida), no la aprobacion de mantenimiento.
+3. Periodo por **fecha de solicitud** (igual que el listado).
+4. **4 hojas** y Resumen **sin graficas** (solo tarjetas de numeros).
+
+### E. Validaciones y estado
+
+- **Compila** (MSBuild OK; solo el warning previo de `EmailService.cs`). **`node --check` OK.**
+- **Arnes local con ExcelJS 4.3** (datos simulados): genera las 4 hojas con encabezado azul PTM, autofiltro, paneles congelados, formatos de fecha/numero y rellenos por estatus. Las fechas se arman con componentes UTC para que Excel muestre la hora de Mexico sin corrimiento.
+- No se pudo usar `DBADMIN` como sandbox (trial de HANA Cloud offline) ni el HANA on-premise (la red no lo alcanza desde el equipo).
+- **TEST:** SQL aplicado. **Pendiente publicar DLL + JS + vista** y validar en portal (`:8081`): OTMP-012 (mixta), OTMP-008 (solicitante coherente), OTMP-088 (parcial), OTMC-010 (neto) y un cambio de refaccion nuevo para ver "inicial vs modificado" y la bitacora; descargar el Excel y revisar el archivo.
+- **PTM:** scripts listos, sin aplicar (despues de validar TEST).
+- **Bandejas:** `SCRIPTJS_MIGRACION_RAPIDA/TEST_JUNIO_2026/solicitud_refacciones_refactor.js` y `VIEWS_MIGRACION_RAPIDA/TEST_JUNIO_2026/SolicitudRefacciones.cshtml`.
+- **Export de ONPREMISE (TEST):** tabla nueva + los 4 `create.sql` de SP.
+- **Git:** commit local; **sin push** (no autorizado).

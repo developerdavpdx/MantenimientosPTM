@@ -419,6 +419,29 @@ namespace MantenimientosPTM
             }
         }
 
+        /// <summary>
+        /// Reporte de backorder de refacciones (una fila por solicitud con historial,
+        /// movimientos, fechas y responsables).
+        /// </summary>
+        public string GCRptBackorderRefacciones
+        {
+            get
+            {
+                return $"{ConfigurationManager.AppSettings["Database"]}.\"SpPdxMTTORptBackorderRefacciones\"";
+            }
+        }
+
+        /// <summary>
+        /// Bitacora de cambios de las solicitudes de refaccion del periodo.
+        /// </summary>
+        public string GCRptBitacoraRefacciones
+        {
+            get
+            {
+                return $"{ConfigurationManager.AppSettings["Database"]}.\"SpPdxMTTORptBitacoraRefacciones\"";
+            }
+        }
+
 
 
         #endregion
@@ -1155,6 +1178,211 @@ namespace MantenimientosPTM
             public string NUM_NOMINA { get; set; }
             public string CODIGO_EMPLEADO { get; set; }
             public string DEPARTAMENTO { get; set; }
+        }
+
+        /// <summary>
+        /// Fila del reporte de backorder de refacciones (una por solicitud/linea).
+        /// Las fechas viajan como string (ISO) para no perder el valor original.
+        /// </summary>
+        public class BackorderRefaccionLIST
+        {
+            [JsonProperty("ID_SOLICITUD")]
+            public int IdSolicitud { get; set; }
+
+            [JsonProperty("ORDEN_TRABAJO")]
+            public string OrdenTrabajo { get; set; }
+
+            [JsonProperty("PLANTA")]
+            public string Planta { get; set; }
+
+            [JsonProperty("NIVEL_URGENCIA")]
+            public string NivelUrgencia { get; set; }
+
+            [JsonProperty("FECHA_SOLICITUD")]
+            public string FechaSolicitud { get; set; }
+
+            [JsonProperty("ITEMCODE")]
+            public string ItemCode { get; set; }
+
+            [JsonProperty("ITEMNAME")]
+            public string ItemName { get; set; }
+
+            [JsonProperty("UMI")]
+            public string Umi { get; set; }
+
+            [JsonProperty("CANTIDAD_FINAL")]
+            public int? CantidadFinal { get; set; }
+
+            [JsonProperty("ESTATUS_SOLICITUD")]
+            public string EstatusSolicitud { get; set; }
+
+            [JsonProperty("USUARIO_SOLICITA")]
+            public string UsuarioSolicita { get; set; }
+
+            [JsonProperty("USUARIO_ATIENDE")]
+            public string UsuarioAtiende { get; set; }
+
+            [JsonProperty("SOLICITANTE_NOMBRE")]
+            public string SolicitanteNombre { get; set; }
+
+            [JsonProperty("SOLICITANTE_NUMERO")]
+            public string SolicitanteNumero { get; set; }
+
+            [JsonProperty("SOLICITANTE_DEPTO")]
+            public string SolicitanteDepto { get; set; }
+
+            [JsonProperty("SOLICITANTE_EMAIL")]
+            public string SolicitanteEmail { get; set; }
+
+            [JsonProperty("REFACCION_INICIAL")]
+            public string RefaccionInicial { get; set; }
+
+            [JsonProperty("CANTIDAD_INICIAL")]
+            public int? CantidadInicial { get; set; }
+
+            [JsonProperty("FECHA_SOLICITUD_INICIAL")]
+            public string FechaSolicitudInicial { get; set; }
+
+            [JsonProperty("FECHA_ULTIMO_CAMBIO")]
+            public string FechaUltimoCambio { get; set; }
+
+            [JsonProperty("FECHA_CAMBIO")]
+            public string FechaCambio { get; set; }
+
+            [JsonProperty("FECHA_NO_SURTIDO")]
+            public string FechaNoSurtido { get; set; }
+
+            [JsonProperty("FECHA_AUTORIZACION")]
+            public string FechaAutorizacion { get; set; }
+
+            [JsonProperty("ULTIMA_ACCION")]
+            public string UltimaAccion { get; set; }
+
+            [JsonProperty("ULTIMO_USUARIO")]
+            public string UltimoUsuario { get; set; }
+
+            [JsonProperty("CANTIDAD_ENTREGADA")]
+            public decimal CantidadEntregada { get; set; }
+
+            [JsonProperty("CANTIDAD_DEVUELTA")]
+            public decimal CantidadDevuelta { get; set; }
+
+            [JsonProperty("N_SALIDAS")]
+            public int NSalidas { get; set; }
+
+            [JsonProperty("N_DEVOLUCIONES")]
+            public int NDevoluciones { get; set; }
+
+            [JsonProperty("FECHA_ULTIMA_SALIDA")]
+            public string FechaUltimaSalida { get; set; }
+
+            [JsonProperty("FECHA_ULTIMA_DEVOLUCION")]
+            public string FechaUltimaDevolucion { get; set; }
+
+            [JsonProperty("CANTIDAD_PENDIENTE")]
+            public decimal CantidadPendiente { get; set; }
+
+            [JsonProperty("ALMACENISTA_ENTREGA_ABREV")]
+            public string AlmacenistaEntregaAbrev { get; set; }
+
+            [JsonProperty("ALMACENISTA_ENTREGA_NOMBRE")]
+            public string AlmacenistaEntregaNombre { get; set; }
+
+            [JsonProperty("AUTORIZA_SALIDA_ABREV")]
+            public string AutorizaSalidaAbrev { get; set; }
+
+            [JsonProperty("AUTORIZA_SALIDA_NOMBRE")]
+            public string AutorizaSalidaNombre { get; set; }
+
+            [JsonProperty("ENTREGA_DEVOLUCION_ABREV")]
+            public string EntregaDevolucionAbrev { get; set; }
+
+            [JsonProperty("ENTREGA_DEVOLUCION_NOMBRE")]
+            public string EntregaDevolucionNombre { get; set; }
+
+            [JsonProperty("RECIBE_DEVOLUCION_ABREV")]
+            public string RecibeDevolucionAbrev { get; set; }
+
+            [JsonProperty("RECIBE_DEVOLUCION_NOMBRE")]
+            public string RecibeDevolucionNombre { get; set; }
+
+            [JsonProperty("FOLIOS_SALIDA")]
+            public string FoliosSalida { get; set; }
+
+            [JsonProperty("FOLIOS_DEVOLUCION")]
+            public string FoliosDevolucion { get; set; }
+
+            [JsonProperty("MOTIVO_RECHAZO")]
+            public string MotivoRechazo { get; set; }
+
+            [JsonProperty("COMENTARIOS_RECHAZO")]
+            public string ComentariosRechazo { get; set; }
+
+            [JsonProperty("APROBACION_MANTENIMIENTO")]
+            public string AprobacionMantenimiento { get; set; }
+
+            [JsonProperty("ESTADO_LINEA")]
+            public string EstadoLinea { get; set; }
+        }
+
+        /// <summary>
+        /// Fila de la bitacora de cambios de solicitudes de refaccion.
+        /// </summary>
+        public class BackorderBitacoraLIST
+        {
+            [JsonProperty("ID_BITACORA")]
+            public int IdBitacora { get; set; }
+
+            [JsonProperty("ID_SOLICITUD")]
+            public int IdSolicitud { get; set; }
+
+            [JsonProperty("ORDEN_TRABAJO")]
+            public string OrdenTrabajo { get; set; }
+
+            [JsonProperty("PLANTA")]
+            public string Planta { get; set; }
+
+            [JsonProperty("ACCION")]
+            public string Accion { get; set; }
+
+            [JsonProperty("REFACCION_ANTERIOR")]
+            public string RefaccionAnterior { get; set; }
+
+            [JsonProperty("REFACCION_NUEVA")]
+            public string RefaccionNueva { get; set; }
+
+            [JsonProperty("ITEM_ANTERIOR")]
+            public string ItemAnterior { get; set; }
+
+            [JsonProperty("ITEM_NUEVO")]
+            public string ItemNuevo { get; set; }
+
+            [JsonProperty("CANTIDAD_ANTERIOR")]
+            public int? CantidadAnterior { get; set; }
+
+            [JsonProperty("CANTIDAD_NUEVA")]
+            public int? CantidadNueva { get; set; }
+
+            [JsonProperty("ESTATUS_ANTERIOR")]
+            public string EstatusAnterior { get; set; }
+
+            [JsonProperty("ESTATUS_NUEVO")]
+            public string EstatusNuevo { get; set; }
+
+            [JsonProperty("USUARIO")]
+            public string Usuario { get; set; }
+
+            [JsonProperty("USUARIO_NOMBRE")]
+            public string UsuarioNombre { get; set; }
+
+            [JsonProperty("FECHA")]
+            public string Fecha { get; set; }
+
+            [JsonProperty("ORIGEN")]
+            public string Origen { get; set; }
+
+            [JsonProperty("COMENTARIOS")]
+            public string Comentarios { get; set; }
         }
 
         #endregion

@@ -190,6 +190,118 @@ namespace MantenimientosPTM.Controllers
             }
         }
 
+        /// <summary>
+        /// Reporte de backorder de refacciones para exportar a Excel:
+        /// lo solicitado inicialmente, lo modificado, lo entregado y lo devuelto,
+        /// con fechas y responsables. Usa los mismos filtros del listado y el
+        /// periodo se aplica sobre FECHA_SOLICITUD.
+        /// </summary>
+        [HttpPost]
+        public JsonResult GetBackorderRefacciones()
+        {
+            try
+            {
+                string FiltroOrden = Request.Form["FiltroOrdenTrabajo"];
+                string FiltroFechaInicio = Request.Form["FiltroFechaInicio"];
+                string FiltroFechaFin = Request.Form["FiltroFechaFin"];
+                string FiltroPlanta = Request.Form["FiltroPlanta"];
+                string FiltroNivelUrgencia = Request.Form["FiltroNivelUrgencia"];
+                string FiltroRefaccion = Request.Form["FiltroRefaccion"];
+
+                // Sin fechas se usa el mes actual (mismo criterio que el listado)
+                DateTime dtFechaInicio;
+                DateTime dtFechaFin;
+
+                if (string.IsNullOrEmpty(FiltroFechaInicio) || string.IsNullOrEmpty(FiltroFechaFin))
+                {
+                    DateTime hoy = DateTime.Now;
+                    dtFechaInicio = new DateTime(hoy.Year, hoy.Month, 1);
+                    dtFechaFin = dtFechaInicio.AddMonths(1).AddDays(-1);
+                }
+                else
+                {
+                    dtFechaInicio = DateTime.Parse(FiltroFechaInicio);
+                    dtFechaFin = DateTime.Parse(FiltroFechaFin);
+                }
+
+                var parameters = new Dictionary<string, (object value, ParameterDirection direction, HanaDbType type)>
+                {
+                    { "P_FECHA_INICIO", (dtFechaInicio, ParameterDirection.Input, HanaDbType.Date) },
+                    { "P_FECHA_FIN",    (dtFechaFin,    ParameterDirection.Input, HanaDbType.Date) },
+                    { "P_PLANTA",       (string.IsNullOrEmpty(FiltroPlanta) ? (object)null : FiltroPlanta, ParameterDirection.Input, HanaDbType.NVarChar) },
+                    { "P_ORDEN",        (string.IsNullOrEmpty(FiltroOrden) ? (object)null : FiltroOrden, ParameterDirection.Input, HanaDbType.NVarChar) },
+                    { "P_URGENCIA",     (string.IsNullOrEmpty(FiltroNivelUrgencia) ? (object)null : FiltroNivelUrgencia, ParameterDirection.Input, HanaDbType.NVarChar) },
+                    { "P_REFACCION",    (string.IsNullOrEmpty(FiltroRefaccion) ? (object)null : FiltroRefaccion, ParameterDirection.Input, HanaDbType.NVarChar) }
+                };
+
+                var resultBackorder = Logic.GlobalCommands.ExecuteProcedureHanaAuto(
+                    Logic.AD.GCRptBackorderRefacciones,
+                    parameters
+                );
+
+                if (!string.IsNullOrEmpty(resultBackorder.JsonResult) && resultBackorder.JsonResult.Contains("ERROR"))
+                {
+                    return Json(new
+                    {
+                        Status = "ERROR",
+                        Message = "No fue posible generar el reporte de backorder: " + resultBackorder.JsonResult,
+                        Data = new { Lineas = new List<object>(), Bitacora = new List<object>() }
+                    }, JsonRequestBehavior.AllowGet);
+                }
+
+                var resultBitacora = Logic.GlobalCommands.ExecuteProcedureHanaAuto(
+                    Logic.AD.GCRptBitacoraRefacciones,
+                    parameters
+                );
+
+                List<BackorderRefaccionLIST> lineas = new List<BackorderRefaccionLIST>();
+                List<BackorderBitacoraLIST> bitacora = new List<BackorderBitacoraLIST>();
+
+                if (!string.IsNullOrEmpty(resultBackorder.JsonResult) && resultBackorder.JsonResult != "[]")
+                {
+                    lineas = JsonConvert.DeserializeObject<List<BackorderRefaccionLIST>>(resultBackorder.JsonResult);
+                }
+
+                if (!string.IsNullOrEmpty(resultBitacora.JsonResult) && resultBitacora.JsonResult != "[]")
+                {
+                    bitacora = JsonConvert.DeserializeObject<List<BackorderBitacoraLIST>>(resultBitacora.JsonResult);
+                }
+
+                var resultado = Json(new
+                {
+                    Status = "OK",
+                    Message = "Reporte de backorder generado correctamente",
+                    Periodo = new
+                    {
+                        Inicio = dtFechaInicio.ToString("yyyy-MM-dd"),
+                        Fin = dtFechaFin.ToString("yyyy-MM-dd")
+                    },
+                    Data = new
+                    {
+                        Lineas = lineas,
+                        Bitacora = bitacora
+                    }
+                }, JsonRequestBehavior.AllowGet);
+
+                resultado.MaxJsonLength = 2147483644;
+
+                return resultado;
+            }
+            catch (Exception ex)
+            {
+                string MethodName = MethodBase.GetCurrentMethod().Name;
+                string ControllerName = this.ControllerContext.RouteData.Values["controller"].ToString();
+                string msg = $"No es posible generar el reporte de backorder en {MethodName} de {ControllerName}. Error: ";
+
+                return Json(new
+                {
+                    Status = "ERROR",
+                    Message = msg + ex.Message,
+                    Data = new { Lineas = new List<object>(), Bitacora = new List<object>() }
+                }, JsonRequestBehavior.AllowGet);
+            }
+        }
+
         [HttpGet]
         public JsonResult GetObtenerDatosSolicitante(string planta, string nombreSolicitante, string numeroNomina)
         {
