@@ -46,6 +46,9 @@ FirmasOTCorrectivo/
 *.publishsettings
 *.pubxml
 
+# Paquetes de despliegue (build.ps1)
+dist/
+
 # Entity Framework
 Migrations/
 

@@ -20,7 +20,8 @@ param(
     [string]$Configuration = 'Release',
     [string]$Version = (Get-Date -Format 'yyyyMMdd_HHmm'),
     [string]$Solution = 'MantenimientosPTM.sln',
-    [string]$Project = 'MantenimientosPTM\MantenimientosPTM.csproj'
+    [string]$Project = 'MantenimientosPTM\MantenimientosPTM.csproj',
+    [switch]$CarpetaPlana
 )
 
 $ErrorActionPreference = 'Stop'
@@ -79,6 +80,52 @@ if (-not (Test-Path $zip)) {
 }
 
 # --- 3) Manifiesto (para saber que se publico y cuando)
+$carpetaSitio = Join-Path $carpetaVersion 'site'
+
+# --- 3.1) Carpeta plana para robocopy (opcional)
+if ($CarpetaPlana) {
+    Write-Host ''
+    Write-Host "Extrayendo el sitio (carpeta plana) desde el paquete: $carpetaSitio" -ForegroundColor Cyan
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zipObj = [System.IO.Compression.ZipFile]::OpenRead($zip)
+    try {
+        # El paquete de Web Deploy guarda el sitio en Content/C_C/.../PackageTmp/
+        $prefijo = $null
+        foreach ($e in $zipObj.Entries) {
+            $m = [regex]::Match($e.FullName, '^(Content/C_C/.+?/PackageTmp)/')
+            if ($m.Success) { $prefijo = $m.Groups[1].Value; break }
+        }
+        if (-not $prefijo) { throw 'No se encontro la carpeta PackageTmp dentro del paquete.' }
+
+        if (Test-Path $carpetaSitio) { Remove-Item $carpetaSitio -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $carpetaSitio | Out-Null
+
+        foreach ($e in $zipObj.Entries) {
+            if (-not $e.FullName.StartsWith($prefijo + '/')) { continue }
+            $rel = $e.FullName.Substring($prefijo.Length + 1).Replace('/', '\')
+            if ([string]::IsNullOrWhiteSpace($rel)) { continue }
+
+            $destinoArchivo = Join-Path $carpetaSitio $rel
+            if ($e.FullName.EndsWith('/')) {
+                New-Item -ItemType Directory -Force -Path $destinoArchivo | Out-Null
+            }
+            else {
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destinoArchivo) | Out-Null
+                [System.IO.Compression.ZipFileExtensions]::ExtractToFile($e, $destinoArchivo, $true)
+            }
+        }
+    }
+    finally {
+        $zipObj.Dispose()
+    }
+
+    if (-not (Test-Path (Join-Path $carpetaSitio 'Web.config'))) {
+        throw "No se genero la carpeta del sitio: $carpetaSitio"
+    }
+    Write-Host "Carpeta plana lista: $carpetaSitio" -ForegroundColor Green
+}
+
 $manifest = Join-Path $carpetaVersion 'deploy-manifest.txt'
 @(
     "Fecha:        $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')",
@@ -87,12 +134,17 @@ $manifest = Join-Path $carpetaVersion 'deploy-manifest.txt'
     "Paquete:      $(Split-Path $zip -Leaf)",
     "Tamano:       $([math]::Round((Get-Item $zip).Length / 1MB, 2)) MB",
     "Commit:       $(git rev-parse --short HEAD 2>$null)",
-    "Rama:         $(git branch --show-current 2>$null)"
+    "Rama:         $(git branch --show-current 2>$null)",
+    "Sitio plano:  $(if ($CarpetaPlana) { "dist\$Version\site" } else { '(no generado)' })"
 ) | Set-Content $manifest -Encoding UTF8
 
 Write-Host ''
 Write-Host "Paquete listo: $zip" -ForegroundColor Green
 Write-Host "Manifiesto:    $manifest" -ForegroundColor Green
+if ($CarpetaPlana) { Write-Host "Sitio (robocopy): $carpetaSitio" -ForegroundColor Green }
 Write-Host ''
 Write-Host 'Siguiente paso:' -ForegroundColor Yellow
+if ($CarpetaPlana) {
+    Write-Host "  powershell -File deploy\deploy-robocopy.ps1 -Environment TEST -Origen `"$carpetaSitio`" -Destino C:\inetpub\wwwroot_ptm_test" -ForegroundColor Yellow
+}
 Write-Host "  powershell -File deploy\deploy.ps1 -Environment TEST -Package `"$zip`"" -ForegroundColor Yellow

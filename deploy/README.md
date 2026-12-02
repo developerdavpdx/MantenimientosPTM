@@ -6,9 +6,38 @@ Este directorio contiene el mínimo para **dejar de publicar a mano** (copiar ar
 
 | Archivo | Para qué |
 |---|---|
-| `build.ps1` | Compila la solución y genera un **paquete Web Deploy** en `dist\MantenimientosPTM_<version>.zip` + manifiesto con commit/fecha. |
-| `deploy.ps1` | Publica ese paquete en TEST o PROD con **`app_offline` + copia incremental + warm-up + verificación**. |
+| `build.ps1` | Compila la solución y genera un **paquete Web Deploy** en `dist\MantenimientosPTM_<version>.zip` + manifiesto con commit/fecha. Con `-CarpetaPlana` además deja `dist\<version>\site\` (sitio extraído) para robocopy. |
+| `deploy.ps1` | Publica ese paquete en TEST o PROD con **`app_offline` + copia incremental + warm-up + verificación** (requiere `msdeploy.exe`). |
+| `deploy-robocopy.ps1` | Publica la carpeta `site` con **robocopy**: `app_offline` automático si el paquete trae DLL, **nunca toca `Web.config`**, no borra archivos ajenos, deja log y hace warm-up. |
 | `app_offline.htm` | Página que ven los usuarios durante la publicación (se puede personalizar). |
+
+## Publicar con robocopy (recomendado en el servidor)
+
+```powershell
+# 1) Construir paquete + carpeta plana
+powershell -ExecutionPolicy Bypass -File deploy\build.ps1 -CarpetaPlana
+
+# 2) EN EL SERVIDOR (o desde una máquina con acceso SMB a la carpeta del sitio)
+powershell -ExecutionPolicy Bypass -File deploy\deploy-robocopy.ps1 `
+    -Environment TEST `
+    -Origen "D:\build\dist\20261202_1700\site" `
+    -Destino "C:\inetpub\wwwroot_ptm_test"
+
+# Simulación (no copia, no toca app_offline)
+powershell -ExecutionPolicy Bypass -File deploy\deploy-robocopy.ps1 `
+    -Environment TEST -Origen ... -Destino ... -Simular
+```
+
+Qué hace y qué **no** hace:
+
+- Activa `app_offline.htm` **solo si el paquete trae `bin\MantenimientosPTM.dll`** (un cambio de solo JS/CSS/vista no requiere bajar la app).
+- Excluye **`Web.config`** (la cadena de conexión del servidor no se pisa).
+- **No borra** archivos que estén en el sitio y no vengan en el paquete (firmas, evidencias, logs).
+- Deja log en `deploy\logs\deploy_<ambiente>_<fecha>.log`.
+- Si la copia falla, **deja `app_offline.htm` activo** a propósito (mejor mantenimiento que un sitio a medias) y dice la ruta exacta a borrar.
+- Warm-up con 5 reintentos y verificación HTTP 200; código de salida `0` OK, `2` sin respuesta, `1` error.
+
+> **Requisito de red:** robocopy usa SMB (puerto **445**). Si el servidor no expone 445/RDP/Web Deploy (por ejemplo, solo publica 8081/8083), el script debe ejecutarse **en el servidor** — es el caso del runner self-hosted del workflow `deploy.yml`.
 
 ## Requisitos (una sola vez)
 
