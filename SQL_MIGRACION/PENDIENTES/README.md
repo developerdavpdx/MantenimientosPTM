@@ -37,10 +37,11 @@ Regla: si hay algo aquí, es porque falta aplicarlo. Si no hay nada, todo está 
 **Pendiente: 2026-12-02 (refacciones / abreviatura Pager) — solo PTM_2022_FINAL.** En `PTM_2022_FINAL/ALMACEN/`:
 - `20261202_ALMACEN_VALIDAR_SURTIDO_SAP_PTM_2022_FINAL.sql` — nuevo SP `SpPdxMTTOValidarSurtidoSAP` (candado contra salidas repetidas). `CREATE PROCEDURE`: aplicar una sola vez.
 - `20261202_ALMACEN_CONCILIACION_OTMC-065_PTM_2022_FINAL.sql` — registra en la bitácora las 2 salidas de SAP de `OTMC-065` (`10244201` / `10244209`) que no se grabaron. Re-ejecutable; respaldo en `TMP_BAK_MOVS_OTMC065_20261202`. **Producción: requiere autorización.**
+- `20261202_ALMACEN_LISTADO_REFACCIONES_SIN_DUPLICAR_PTM_2022_FINAL.sql` — `ALTER PROCEDURE` de `SpPdxMTTOConsultaSolicitudesRefaccionesMP`: el listado sumaba de más (JOIN directo a movimientos). Solo BD, no requiere DLL ni JS.
 
 Ambos paquetes van con **DLL** + `solicitud_refacciones_refactor.js`.
 
-**TEST_JUNIO_2026 (2026-12-02): aplicado** (SP del candado + conciliación) y movido a `../APLICADOS/TEST_JUNIO_2026/ALMACEN/`.
+**TEST_JUNIO_2026 (2026-12-02): aplicado** (SP del candado + conciliación + listado sin duplicar) y movido a `../APLICADOS/TEST_JUNIO_2026/ALMACEN/`.
 
 **TEST_JUNIO_2026: aplicado y validado en portal el 2026-12-01**; el script se movió a `../APLICADOS/TEST_JUNIO_2026/ALMACEN/`.
 

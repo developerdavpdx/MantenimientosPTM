@@ -332,7 +332,7 @@ Motivo: contienen versiones anteriores del SP de rango. La versión vigente est�
 
 ## Pendientes SQL
 
-- **2026-12-02 (refacciones / abreviatura):** **TEST aplicado** (2026-12-02) → `APLICADOS/TEST_JUNIO_2026/ALMACEN/20261202_*`. **PTM_2022_FINAL pendiente**: `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261202_ALMACEN_VALIDAR_SURTIDO_SAP_PTM_2022_FINAL.sql` y `...CONCILIACION_OTMC-065_PTM_2022_FINAL.sql` (produccion: la conciliacion requiere autorizacion).
+- **2026-12-02 (refacciones / abreviatura):** **TEST aplicado** (2026-12-02) → `APLICADOS/TEST_JUNIO_2026/ALMACEN/20261202_*` (candado, conciliación y **listado sin duplicar**). **PTM_2022_FINAL pendiente**: los 3 scripts en `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261202_*` (produccion: la conciliacion requiere autorizacion).
 - **PTM_2022_FINAL "No surtir" (01/12):** `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261201_REFACCIONES_NO_SURTIDO_PTM_2022_FINAL.sql`, **sin aplicar**.
 - **PTM_2022_FINAL: al dia** en todo lo anterior.
  Los 5 scripts del 2026-11-25 se aplicaron y movieron a `APLICADOS/PTM_2022_FINAL/{METRICAS,PRODUCCION}/`.
