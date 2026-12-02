@@ -2733,3 +2733,19 @@ ode --check OK en el JS.
 - Con eso se confirmo que `SpPdxMTTOGetEmpleadosAlmacenPorRol` devuelve `IDENTIFICADOR = IFNULL(OHEM."pager", '')` (en los 3 roles), y el DDL de `PdxMTTOMovimientosAlmacen`: PK `ID_ALMACEN` (identity), `RECIBE`/`ENTREGA` NVARCHAR(30), `DEPT` NVARCHAR(30), `COMENTARIOS` NVARCHAR(500).
 - Corregido el script de conciliacion con esos datos: dimensiones de `IGE1` son `OcrCode`..`OcrCode4` (no `CostingCode`), la existencia se valida por `DOCENTRY`/`ID_SOLICITUD` (no existe `ID_MOVIMIENTO`) y el respaldo es re-ejecutable (`DO` + `DROP` con manejador).
 - En `TEST_JUNIO_2026` la `OTMC-065` **no tiene solicitudes** de refacciones (0 filas): el caso real es de PTM, ahi se corre la conciliacion.
+
+### G. Prueba funcional en TEST (:8081, 02/12/2026)
+
+Publicado por el usuario (DLL + JS). Resultados con el usuario dminmantenimiento@ptmexico.com:
+
+| Caso | Resultado |
+|---|---|
+| Devolucion con autorizador sin Pager (OTMP-012, Julio Garcia) | **BLOQUEA** con "No se puede guardar la devolucion: quien recibe (Recibe) no tiene abreviatura configurada en SAP..." |
+| Vale de salida con autorizador sin Pager (OTMP-012) | **BLOQUEA** con el mismo criterio; el select muestra "JULIO GARCIA ESPINOZA — sin abreviatura en SAP" |
+| Cantidad mayor a lo pendiente (2 sobre 1) | **BLOQUEA** con "La cantidad a entregar de 42000000260 (2) es mayor a lo pendiente de surtir (1)..." |
+| Salida real (OTMP-012, RETEN DE VITON 42000000260, 1 pza) | **OK** — responde Status: OK, DocNum 10237003, DocEntry 131317 (coincide con el folio previsto del vale); la solicitud pasa de 5 a 6 atendidas y la fila queda sin pendiente (ya no permite otra salida) |
+
+- **Hallazgo de UX corregido:** los mensajes del vale se mostraban en el contenedor global (#alertContainer), o sea **detras del modal**. Ahora van a #alertValeContainer (visible dentro del vale) y la etiqueta del boton se restaura a "Guardar Vale" en lugar de "Guardar". **Requiere republicar el JS.**
+- **Pendiente de verificar por el usuario en SAP:** el comentario del documento 10237003 debe traer OT: OTMP-012. Solicitud(es): ... . Folio salida: 10237003 (el PATCH posterior al POST).
+- **Pendiente:** el candado SpPdxMTTOValidarSurtidoSAP no se ejercito (para reprobar el caso habria que dar salida de un articulo ya surtido). Se confirma con CALL "TEST_JUNIO_2026"."SpPdxMTTOValidarSurtidoSAP"('OTMP-012'); (debe devolver 3 result sets).
+- **Dato de prueba creado en TEST:** salida 10237003 (1 pza de 42000000260 en OTMP-012). Si se quiere dejar limpio, hay que cancelar el documento en SAP y borrar el movimiento de la plataforma.

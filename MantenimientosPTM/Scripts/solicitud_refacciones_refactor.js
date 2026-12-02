@@ -611,15 +611,16 @@ class SolicitudRefaccionesApp {
             AlertManager.mostrar(
                 `No se puede guardar el vale: ${sinAbreviatura.join(' y ')} no tiene abreviatura configurada en SAP ` +
                 '(campo Pager del empleado). Solicite a Sistemas que la capture en el maestro de empleados y vuelva a intentar.',
-                'warning'
+                'warning',
+                'alertValeContainer'
             );
             $btn.prop('disabled', false).html('<i class="bi bi-save me-1"></i>Guardar');
             return;
         }
 
         if (!solicitante || !numEmpleado || !area || !entrega || !autoriza) {
-            AlertManager.mostrar('Por favor complete los campos requeridos (Número de empleado, Área, Firma Entrega, Firma Autoriza)', 'warning');
-            $btn.prop('disabled', false).html('<i class="bi bi-save me-1"></i>Guardar');
+            AlertManager.mostrar('Por favor complete los campos requeridos (Número de empleado, Área, Firma Entrega, Firma Autoriza)', 'warning', 'alertValeContainer');
+            $btn.prop('disabled', false).html('<i class="bi bi-floppy-fill me-1"></i> Guardar Vale');
             return;
         }
 
@@ -634,8 +635,8 @@ class SolicitudRefaccionesApp {
                 let Cantidad = $fila.find('.cantidadEditable').val()
 
                 if (!Cantidad || Cantidad == "0") {
-                    AlertManager.mostrar('Por favor especifique una cantidad valida para l@s artículos seleccionados.', 'warning');
-                    $btn.prop('disabled', false).html('<i class="bi bi-save me-1"></i>Guardar');
+                    AlertManager.mostrar('Por favor especifique una cantidad valida para l@s artículos seleccionados.', 'warning', 'alertValeContainer');
+                    $btn.prop('disabled', false).html('<i class="bi bi-floppy-fill me-1"></i> Guardar Vale');
                     articulosValidos = false;
                     return;
                 }
@@ -646,9 +647,10 @@ class SolicitudRefaccionesApp {
                     AlertManager.mostrar(
                         `La cantidad a entregar de ${$chk.data('codigo') || 'un artículo'} (${Cantidad}) es mayor a lo pendiente de surtir (${pendienteSurtir}). ` +
                         'Si ya se generó la salida en SAP, primero regístrela o concilie el movimiento antes de volver a surtir.',
-                        'warning'
+                        'warning',
+                        'alertValeContainer'
                     );
-                    $btn.prop('disabled', false).html('<i class="bi bi-save me-1"></i>Guardar');
+                    $btn.prop('disabled', false).html('<i class="bi bi-floppy-fill me-1"></i> Guardar Vale');
                     articulosValidos = false;
                     return;
                 }
@@ -667,9 +669,10 @@ class SolicitudRefaccionesApp {
                     AlertManager.mostrar(
                         `No se puede guardar la salida: falta seleccionar el centro de costos "${faltante[0]}" en la fila de ${$chk.data('codigo') || 'un articulo'}. ` +
                         'Verifique que el solicitante tenga departamento asignado en SAP o elijalo manualmente.',
-                        'warning'
+                        'warning',
+                        'alertValeContainer'
                     );
-                    $btn.prop('disabled', false).html('<i class="bi bi-save me-2"></i>Guardar');
+                    $btn.prop('disabled', false).html('<i class="bi bi-floppy-fill me-1"></i> Guardar Vale');
                     articulosValidos = false;
                     return;
                 }
@@ -693,8 +696,8 @@ class SolicitudRefaccionesApp {
             return;
 
         if (articulosSeleccionados.length === 0) {
-            AlertManager.mostrar('Seleccione al menos un artículo para continuar.', 'warning');
-            $btn.prop('disabled', false).html('<i class="bi bi-save me-1"></i>Guardar');
+            AlertManager.mostrar('Seleccione al menos un artículo para continuar.', 'warning', 'alertValeContainer');
+            $btn.prop('disabled', false).html('<i class="bi bi-floppy-fill me-1"></i> Guardar Vale');
             return;
         }
 
@@ -3982,6 +3985,7 @@ $(document).ready(function () {
 
 
 });
+
 
 
 
