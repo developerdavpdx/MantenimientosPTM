@@ -32,9 +32,11 @@ Regla: si hay algo aquí, es porque falta aplicarlo. Si no hay nada, todo está 
 - El JS `solicitud_refacciones_refactor.js` publicado en 8081 y 8083 el mismo día.
 ## Contenido actual
 
-**Sin scripts pendientes** (2026-11-27).
+**Pendiente: PTM_2022_FINAL (2026-12-01).** `ALMACEN/20261201_REFACCIONES_NO_SURTIDO_PTM_2022_FINAL.sql` — refacciones "No surtir" (`NO SURTIDO`) en los 5 SP de liberación. Solo `ALTER PROCEDURE`. Al aplicarlo hay que publicar 3 JS + la vista `SolicitudRefacciones.cshtml` + **el DLL** (el controller `ActualizarRefaccionOT` ya no repite el update de la OT).
 
-**PTM_2022_FINAL: aplicado y movido a `../APLICADOS/PTM_2022_FINAL/`.**
+**TEST_JUNIO_2026: aplicado y validado en portal el 2026-12-01**; el script se movió a `../APLICADOS/TEST_JUNIO_2026/ALMACEN/`.
+
+**PTM_2022_FINAL (paquete del 25/11): aplicado y movido a `../APLICADOS/PTM_2022_FINAL/`.**
 
 **TEST_JUNIO_2026: aplicado el 2026-11-26 y movido a `../APLICADOS/TEST_JUNIO_2026/`**
 (4 scripts: catalogo, normalizacion, fix de herramental INY y filtro de linea de metricas).
