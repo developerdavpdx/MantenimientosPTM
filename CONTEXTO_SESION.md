@@ -2841,3 +2841,22 @@ QA-EXPLORADOR reviso el modulo en :8081 y encontro 2 defectos altos (preexistent
 - **Bajos (solo documentados):** doble peticion de GetEmpleadosAlmacenPorRol al abrir el vale, id="alertContainer" duplicado en _Layout, y el warning unload de jQuery (ajeno).
 
 **Publicacion:** DLL (por int? Planta + validacion de devolucion) + solicitud_refacciones_refactor.js + SolicitudRefacciones.css + SolicitudRefacciones.cshtml (cache-busting del CSS) + el script SQL nuevo del solicitante coherente.
+
+### F. Validacion del paquete de QA en TEST (:8081) - 02/12/2026
+
+Publicado por el usuario (SQL + DLL + JS + CSS + vista). Resultados:
+
+| Caso | Resultado |
+|---|---|
+| **Solicitante coherente (OTMP-008)** | El vale muestra VÍCTOR ALFONSO AGUILERA LÓPEZ / 2644 / MANTENIMIENTO (antes mezclaba con EMMA/2904). Todas las filas del listado muestran pares coherentes. |
+| **Firma Autoriza (OTMP-008)** | Carga ALFREDO ESTRADA VILLASEÑOR = MPVCC (antes "Sin autorizador disponible" por el NULL de PLANTA). |
+| **Firma Autoriza (OTMP-088)** | Carga OLGA ANAYA ESTRADA — sin abreviatura en SAP: ya no truena; bloquea con el mensaje correcto hasta que le capturen el Pager. |
+| **Cantidad a entregar** | Se precarga con el pendiente (3/3, 1/1); ya no arranca por arriba del tope. |
+| **Guardar Vale sin renglones** | OTMP-012 (todo devuelto/no surtido): los 5 checkbox deshabilitados y el botón **oculto**; el masivo también deshabilitado. |
+| **No surtir deshabilitado** | Clic en el botón gris de una fila devuelta: **no abre** la confirmación (antes abría con OT #undefined). |
+| **Devolución por arriba del disponible** | Front: bloquea con "No se puede devolver 99 pza(s)… solo hay 2". Servidor (POST directo con 99): ERROR — *"…solo hay 2 disponible(s)… (salieron 3 y ya se devolvieron 1)"*. |
+| **Limpiar** | Conserva Planta = 1 y repone el mes actual (01/12–31/12). |
+
+- **Export de ONPREMISE (TEST): actualizado** con la definición nueva de SpPdxMTTOConsultaSolicitudesRefaccionesMP (ROW_NUMBER / solicitante coherente).
+- **Scripts aplicados en TEST** movidos a APLICADOS/TEST_JUNIO_2026/ALMACEN/; bandejas de TEST limpias.
+- **PTM_2022_FINAL:** quedan 5 scripts en PENDIENTES/PTM_2022_FINAL/ALMACEN/ (no surtir, conciliación OTMC-065, candado, criterio neto, solicitante coherente + listado con estatus mixto).
