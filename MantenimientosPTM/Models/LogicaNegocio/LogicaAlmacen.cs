@@ -437,7 +437,7 @@ namespace MantenimientosPTM
                 // Comentarios del documento: OT + solicitud(es). El folio de la salida
                 // (DocNum) no existe todavia; se agrega con un PATCH al terminar.
                 var solicitudesDoc = string.Join(", ",
-                    payload.Contabilizacion
+                    (payload.Contabilizacion ?? new List<AccesoDatosAlmacen.Contabilizacion>())
                         .Select(c => c.IdSolicitud.ToString())
                         .Where(s => !string.IsNullOrWhiteSpace(s) && s != "0")
                         .Distinct());
