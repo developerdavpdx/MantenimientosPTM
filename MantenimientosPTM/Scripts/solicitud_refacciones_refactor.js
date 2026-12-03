@@ -4533,14 +4533,16 @@ class ExcelExporterBackorder {
             if (i > 0) cell.numFmt = '#,##0';
         });
 
-        // Top 10 articulos con mas pendiente
+        // Top 10 articulos con mas faltante (pendiente + no surtidas)
         const inicioTop = fila + 2;
-        barra(inicioTop, 'TOP 10 ARTICULOS CON MAS PENDIENTE');
+        barra(inicioTop, 'TOP 10 ARTICULOS CON MAS FALTANTE (pendiente + no surtidas)');
 
         const porArticulo = this._agregarPorArticulo(lineas);
-        const top = porArticulo.slice().sort((a, b) => b.pendiente - a.pendiente).slice(0, 10);
+        const top = porArticulo.slice()
+            .sort((a, b) => (b.faltante - a.faltante) || (b.solicitado - a.solicitado))
+            .slice(0, 10);
 
-        const hdrTop = ['Articulo', 'Descripcion', 'Pendiente', 'Solicitado', 'Entregado'];
+        const hdrTop = ['Articulo', 'Descripcion', 'Faltante', 'Pendiente', 'No surtidas', 'Solicitado', 'Entregado'];
         hdrTop.forEach((h, i) => {
             const cell = ws.getRow(inicioTop + 1).getCell(i + 1);
             cell.value = h;
@@ -4552,7 +4554,7 @@ class ExcelExporterBackorder {
 
         let filaTop = inicioTop + 2;
         top.forEach((a, idx) => {
-            const vals = [a.itemCode, a.itemName, a.pendiente, a.solicitado, a.entregado];
+            const vals = [a.itemCode, a.itemName, a.faltante, a.pendiente, a.noSurtidasPiezas, a.solicitado, a.entregado];
             vals.forEach((v, i) => {
                 const cell = ws.getRow(filaTop).getCell(i + 1);
                 cell.value = v;
@@ -4564,7 +4566,7 @@ class ExcelExporterBackorder {
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5F9FD' } };
                 }
             });
-            if (a.pendiente > 0) {
+            if (a.faltante > 0) {
                 ws.getRow(filaTop).getCell(3).font = { size: 9, bold: true, color: { argb: 'FF' + this.COLOR.rojoTexto } };
             }
             filaTop++;
@@ -4585,6 +4587,13 @@ class ExcelExporterBackorder {
         nota.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, wrapText: true };
         ws.getRow(filaLeyenda + 1).height = 26;
 
+        ws.mergeCells(filaLeyenda + 2, 1, filaLeyenda + 2, 8);
+        const notaCon = ws.getCell(filaLeyenda + 2, 1);
+        notaCon.value = 'Pendiente = piezas por entregar (backorder). No surtidas = piezas que el almacen ya no surtira. Faltante = pendiente + no surtidas.';
+        notaCon.font = { size: 8, italic: true, color: { argb: 'FF7F7F7F' } };
+        notaCon.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, wrapText: true };
+        ws.getRow(filaLeyenda + 2).height = 26;
+
         ws.pageSetup = { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1, paperSize: 9 };
     }
 
@@ -4603,6 +4612,7 @@ class ExcelExporterBackorder {
                     entregado: 0,
                     devuelto: 0,
                     pendiente: 0,
+                    noSurtidasPiezas: 0,
                     lineas: 0,
                     noSurtidas: 0
                 });
@@ -4615,7 +4625,11 @@ class ExcelExporterBackorder {
             a.devuelto += l.devuelta;
             a.pendiente += l.pendiente;
             a.lineas += 1;
-            if (l.estado === 'NO SURTIDO') a.noSurtidas += 1;
+            if (l.estado === 'NO SURTIDO') {
+                a.noSurtidas += 1;
+                // Piezas que quedaron sin cubrir en la linea no surtida (lo entregado se descuenta).
+                a.noSurtidasPiezas += Math.max(l.cantidadFinal - (l.entregada - l.devuelta), 0);
+            }
             if (!a.itemName && l.itemName) a.itemName = l.itemName;
             if (!a.umi && l.umi) a.umi = l.umi;
         });
@@ -4629,6 +4643,8 @@ class ExcelExporterBackorder {
             entregado: a.entregado,
             devuelto: a.devuelto,
             pendiente: a.pendiente,
+            noSurtidasPiezas: a.noSurtidasPiezas,
+            faltante: a.pendiente + a.noSurtidasPiezas,
             lineas: a.lineas,
             noSurtidas: a.noSurtidas
         }));
@@ -4652,6 +4668,8 @@ class ExcelExporterBackorder {
             { h: 'Entregado', w: 12 },
             { h: 'Devuelto', w: 12 },
             { h: 'Pendiente', w: 12 },
+            { h: 'No surtidas', w: 12 },
+            { h: 'Faltante', w: 12 },
             { h: '% Surtido', w: 11 },
             { h: 'Estado', w: 15 }
         ];
@@ -4664,7 +4682,7 @@ class ExcelExporterBackorder {
         this._pintarEncabezado(ws, hdr, cols.length);
 
         const datos = this._agregarPorArticulo(lineas)
-            .sort((a, b) => (b.pendiente - a.pendiente) || a.itemCode.localeCompare(b.itemCode));
+            .sort((a, b) => (b.faltante - a.faltante) || a.itemCode.localeCompare(b.itemCode));
 
         let fila = hdr + 1;
         datos.forEach(a => {
@@ -4676,7 +4694,7 @@ class ExcelExporterBackorder {
             const valores = [
                 a.itemCode, a.itemName, a.umi, a.numOts,
                 a.inicial, a.solicitado, a.entregado, a.devuelto, a.pendiente,
-                pct, info.texto
+                a.noSurtidasPiezas, a.faltante, pct, info.texto
             ];
 
             valores.forEach((v, i) => {
@@ -4685,26 +4703,26 @@ class ExcelExporterBackorder {
                 cell.font = { size: 9 };
                 cell.border = this._borde();
                 cell.alignment = {
-                    horizontal: (i >= 3 && i <= 9) ? 'right' : 'left',
+                    horizontal: (i >= 3 && i <= 10) ? 'right' : 'left',
                     vertical: 'middle',
                     wrapText: i === 1,
-                    indent: (i === 0 || i === 1 || i === 10) ? 1 : 0
+                    indent: (i === 0 || i === 1 || i === 12) ? 1 : 0
                 };
-                if (i === 9) cell.numFmt = '0.0%';
-                if (i >= 3 && i <= 8) cell.numFmt = '#,##0';
-                if (i === 10) {
+                if (i === 11) cell.numFmt = '0.0%';
+                if (i >= 3 && i <= 10) cell.numFmt = '#,##0';
+                if (i === 12) {
                     cell.font = { size: 9, bold: true, color: { argb: 'FF' + info.font } };
                     if (info.fill) {
                         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + info.fill } };
                     }
                 }
-                if ((fila - hdr) % 2 === 0 && i !== 10) {
+                if ((fila - hdr) % 2 === 0 && i !== 12) {
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5F9FD' } };
                 }
             });
 
-            if (a.pendiente > 0) {
-                row.getCell(9).font = { size: 9, bold: true, color: { argb: 'FF' + this.COLOR.rojoTexto } };
+            if (a.faltante > 0) {
+                row.getCell(11).font = { size: 9, bold: true, color: { argb: 'FF' + this.COLOR.rojoTexto } };
             }
             fila++;
         });
@@ -4716,12 +4734,15 @@ class ExcelExporterBackorder {
             acc.entregado += a.entregado;
             acc.devuelto += a.devuelto;
             acc.pendiente += a.pendiente;
+            acc.noSurtidasPiezas += a.noSurtidasPiezas;
+            acc.faltante += a.faltante;
             acc.ots += a.numOts;
             return acc;
-        }, { solicitado: 0, inicial: 0, entregado: 0, devuelto: 0, pendiente: 0, ots: 0 });
+        }, { solicitado: 0, inicial: 0, entregado: 0, devuelto: 0, pendiente: 0, noSurtidasPiezas: 0, faltante: 0, ots: 0 });
 
         const filaTot = fila;
         ['TOTAL', '', '', tot.ots, tot.inicial, tot.solicitado, tot.entregado, tot.devuelto, tot.pendiente,
+            tot.noSurtidasPiezas, tot.faltante,
             tot.solicitado > 0 ? ((tot.entregado - tot.devuelto) / tot.solicitado) : 0, '']
             .forEach((v, i) => {
                 const cell = ws.getRow(filaTot).getCell(i + 1);
@@ -4729,9 +4750,9 @@ class ExcelExporterBackorder {
                 cell.font = { size: 9, bold: true };
                 cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE3EDF7' } };
                 cell.border = this._borde();
-                cell.alignment = { horizontal: (i >= 3 && i <= 9) ? 'right' : 'left', vertical: 'middle', indent: (i === 0) ? 1 : 0 };
-                if (i >= 3 && i <= 8) cell.numFmt = '#,##0';
-                if (i === 9) cell.numFmt = '0.0%';
+                cell.alignment = { horizontal: (i >= 3 && i <= 10) ? 'right' : 'left', vertical: 'middle', indent: (i === 0) ? 1 : 0 };
+                if (i >= 3 && i <= 10) cell.numFmt = '#,##0';
+                if (i === 11) cell.numFmt = '0.0%';
             });
 
         ws.autoFilter = { from: { row: hdr, column: 1 }, to: { row: hdr, column: cols.length } };
