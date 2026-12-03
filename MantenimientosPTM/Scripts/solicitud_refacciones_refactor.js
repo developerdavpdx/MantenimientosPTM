@@ -1,4 +1,4 @@
-﻿// ========================================
+// ========================================
 // APLICACIÓN PRINCIPAL
 // ========================================
 class SolicitudRefaccionesApp {
@@ -4424,7 +4424,9 @@ class ExcelExporterBackorder {
         const neto = totEntregado - totDevuelto;
         const pct = totSolicitado > 0 ? (neto / totSolicitado) : 0;
         const ots = new Set(lineas.map(l => l.ot));
-        const noSurtidas = lineas.filter(l => l.estado === 'NO SURTIDO').length;
+        const totNoSurtidas = lineas.reduce((a, l) =>
+            a + (l.estado === 'NO SURTIDO' ? Math.max(l.cantidadFinal - (l.entregada - l.devuelta), 0) : 0), 0);
+        const totFaltante = totPendiente + totNoSurtidas;
 
         const kpis = [
             { label: 'OTs con refacciones', valor: ots.size, fmt: '#,##0' },
@@ -4433,8 +4435,8 @@ class ExcelExporterBackorder {
             { label: 'Piezas entregadas', valor: totEntregado, fmt: '#,##0' },
             { label: 'Piezas devueltas', valor: totDevuelto, fmt: '#,##0' },
             { label: 'Piezas pendientes', valor: totPendiente, fmt: '#,##0' },
-            { label: '% surtido (neto)', valor: pct, fmt: '0.0%' },
-            { label: 'Lineas no surtidas', valor: noSurtidas, fmt: '#,##0' }
+            { label: 'Piezas no surtidas', valor: totNoSurtidas, fmt: '#,##0' },
+            { label: 'Faltante (pend + no surt.)', valor: totFaltante, fmt: '#,##0' }
         ];
 
         const barra = (fila, texto) => {
@@ -4473,9 +4475,16 @@ class ExcelExporterBackorder {
         ws.getRow(7).height = 30;
         ws.getRow(10).height = 30;
 
+        // Cobertura neta (se conserva el % como linea, ya no como tarjeta)
+        ws.mergeCells(11, 1, 11, 8);
+        const cob = ws.getCell(11, 1);
+        cob.value = `% Surtido neto: ${(pct * 100).toFixed(1)}%  =  (entregado ${totEntregado} - devuelto ${totDevuelto}) / solicitado ${totSolicitado}`;
+        cob.font = { size: 9, italic: true, color: { argb: 'FF44546A' } };
+        cob.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+
         // Desglose por estatus
         barra(12, 'DESGLOSE POR ESTATUS');
-        const hdr13 = ['Estatus', 'Lineas', 'Solicitado', 'Entregado', 'Devuelto', 'Pendiente'];
+        const hdr13 = ['Estatus', 'Lineas', 'Solicitado', 'Entregado', 'Devuelto', 'Pendiente', 'No surtidas', 'Faltante'];
         hdr13.forEach((h, i) => {
             const cell = ws.getRow(13).getCell(i + 1);
             cell.value = h;
@@ -4492,13 +4501,18 @@ class ExcelExporterBackorder {
             const grupo = lineas.filter(l => l.estado === est);
             if (grupo.length === 0) return;
             const info = this._estadoInfo(est);
+            const noSurtGrupo = grupo.reduce((a, l) =>
+                a + (l.estado === 'NO SURTIDO' ? Math.max(l.cantidadFinal - (l.entregada - l.devuelta), 0) : 0), 0);
+            const pendGrupo = grupo.reduce((a, l) => a + l.pendiente, 0);
             const vals = [
                 info.texto,
                 grupo.length,
                 grupo.reduce((a, l) => a + l.cantidadFinal, 0),
                 grupo.reduce((a, l) => a + l.entregada, 0),
                 grupo.reduce((a, l) => a + l.devuelta, 0),
-                grupo.reduce((a, l) => a + l.pendiente, 0)
+                pendGrupo,
+                noSurtGrupo,
+                pendGrupo + noSurtGrupo
             ];
             vals.forEach((v, i) => {
                 const cell = ws.getRow(fila).getCell(i + 1);
@@ -4521,7 +4535,9 @@ class ExcelExporterBackorder {
             totSolicitado,
             totEntregado,
             totDevuelto,
-            totPendiente
+            totPendiente,
+            totNoSurtidas,
+            totFaltante
         ];
         totales.forEach((v, i) => {
             const cell = ws.getRow(fila).getCell(i + 1);
