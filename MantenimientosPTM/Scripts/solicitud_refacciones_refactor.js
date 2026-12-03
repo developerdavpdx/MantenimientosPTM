@@ -4150,6 +4150,7 @@ class ExcelExporterBackorder {
             case 'PARCIAL': return { texto: '⏳ Parcial', fill: this.COLOR.ambarFondo, font: this.COLOR.ambarTexto };
             case 'PENDIENTE': return { texto: '⚠ Pendiente', fill: 'FFF8E1', font: this.COLOR.ambarTexto };
             case 'NO SURTIDO': return { texto: '✖ No surtida', fill: this.COLOR.rojoFondo, font: this.COLOR.rojoTexto };
+            case 'MIXTO': return { texto: '◑ Con no surtidas', fill: this.COLOR.rojoFondo, font: this.COLOR.rojoTexto };
             case 'DEVUELTA': return { texto: '↩ Devuelta', fill: this.COLOR.grisFondo, font: this.COLOR.grisTexto };
             default: return { texto: estado || '', fill: null, font: '000000' };
         }
@@ -4573,7 +4574,7 @@ class ExcelExporterBackorder {
         const filaLeyenda = filaTop + 1;
         ws.mergeCells(filaLeyenda, 1, filaLeyenda, 8);
         const ley = ws.getCell(filaLeyenda, 1);
-        ley.value = 'Semáforo:  ✔ Atendida   ⏳ Parcial   ⚠ Pendiente   ✖ No surtida   ↩ Devuelta';
+        ley.value = 'Semáforo:  ✔ Atendida   ⏳ Parcial   ⚠ Pendiente   ◑ Con no surtidas   ✖ No surtida   ↩ Devuelta';
         ley.font = { size: 9, color: { argb: 'FF44546A' } };
         ley.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
 
@@ -4745,6 +4746,9 @@ class ExcelExporterBackorder {
         if (a.pendiente > 0) return 'PENDIENTE';
         if (a.noSurtidas >= a.lineas) return 'NO SURTIDO';
         if (a.entregado > 0 && a.devuelto >= a.entregado) return 'DEVUELTA';
+        // Mezcla: algo se entrego y algunas lineas se marcaron como no surtidas.
+        // Antes se mostraba "Atendida" con un % bajo, lo que confundia.
+        if (a.noSurtidas > 0) return 'MIXTO';
         return 'ATENDIDA';
     }
 
