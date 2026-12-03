@@ -4686,7 +4686,7 @@ class ExcelExporterBackorder {
             { h: 'Pendiente', w: 12 },
             { h: 'No surtidas', w: 12 },
             { h: 'Faltante', w: 12 },
-            { h: '% Surtido', w: 11 },
+            { h: '% Surtido neto', w: 13 },
             { h: 'Estado', w: 15 }
         ];
         cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.w; });
@@ -4696,6 +4696,16 @@ class ExcelExporterBackorder {
         const hdr = 3;
         cols.forEach((c, i) => { ws.getRow(hdr).getCell(i + 1).value = c.h; });
         this._pintarEncabezado(ws, hdr, cols.length);
+
+        const notasArticulo = {
+            9: 'Piezas que aun se esperan del almacen (backorder). No incluye lineas no surtidas ni devueltas.',
+            10: 'Piezas que el almacen ya no surtira (no cuentan como pendientes).',
+            11: 'Faltante = pendiente + no surtidas (lo que no se cubrio).',
+            12: '% Surtido neto = (entregado - devuelto) / solicitado.'
+        };
+        Object.keys(notasArticulo).forEach(c => {
+            ws.getRow(hdr).getCell(Number(c)).note = notasArticulo[c];
+        });
 
         const datos = this._agregarPorArticulo(lineas)
             .sort((a, b) => (b.faltante - a.faltante) || a.itemCode.localeCompare(b.itemCode));
@@ -4834,6 +4844,16 @@ class ExcelExporterBackorder {
         cols.forEach((c, i) => { ws.getRow(hdr).getCell(i + 1).value = c.h; });
         this._pintarEncabezado(ws, hdr, cols.length);
 
+        const notasDetalle = {
+            9: 'Dif. = modificado - solicitado inicial (puede ser negativo si se redujo la cantidad).',
+            12: 'Piezas que aun se esperan (backorder). No incluye no surtidas ni devueltas.',
+            15: 'Ultima modificacion: cambio de refaccion/cantidad, no surtido o autorizacion de mantenimiento.',
+            26: 'Aprobacion de la solicitud por mantenimiento (Si/No). Un guion significa que aun no se aprueba.'
+        };
+        Object.keys(notasDetalle).forEach(c => {
+            ws.getRow(hdr).getCell(Number(c)).note = notasDetalle[c];
+        });
+
         let fila = hdr + 1;
         lineas.forEach((l, idx) => {
             const info = this._estadoInfo(l.estado);
@@ -4867,7 +4887,7 @@ class ExcelExporterBackorder {
                 l.recibeDevolucion,
                 l.entregaDevolucion,
                 l.folios,
-                l.aprobacion,
+                (l.aprobacion || '—'),
                 l.motivoRechazo
             ];
 
