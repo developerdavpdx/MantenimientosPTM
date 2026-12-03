@@ -44,8 +44,8 @@ param(
     [string]$RutaSitioProd = 'C:\inetpub\wwwroot\MantenimientosRelease',
 
     # URLs para el warm-up
-    [string]$UrlTest = 'http://localhost:8081/',
-    [string]$UrlProd = 'http://localhost:8083/',
+    [string]$UrlTest = 'http://129.80.97.150:8081/',
+    [string]$UrlProd = 'http://129.80.97.150:8083/',
 
     [switch]$Remoto,
     [string]$ComputerName,
