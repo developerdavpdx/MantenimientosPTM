@@ -26,7 +26,7 @@
 
         # UNC con credenciales (si el servidor expone SMB):
         .\deploy-robocopy.ps1 -Environment TEST -Origen ... `
-            -Destino "\\129.80.97.150\c$\inetpub\wwwroot_ptm_test" `
+            -Destino "\\129.80.97.150\c$\inetpub\wwwroot\MantenimientosTest" `
             -Usuario "DOMINIO\usuario" -Password "***"
 
     Codigos de salida:

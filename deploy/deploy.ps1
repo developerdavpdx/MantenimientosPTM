@@ -1,4 +1,4 @@
-<#
+﻿<#
     ---------------------------------------------------------------------------
     deploy.ps1  -  Publica un paquete en un sitio IIS de forma segura
     ---------------------------------------------------------------------------
@@ -41,7 +41,7 @@ param(
 
     # Rutas locales de los sitios (modo local)
     [string]$RutaSitioTest = 'C:\inetpub\wwwroot\MantenimientosTest',
-    [string]$RutaSitioProd = 'C:\inetpub\wwwroot_ptm',
+    [string]$RutaSitioProd = 'C:\inetpub\wwwroot\MantenimientosRelease',
 
     # URLs para el warm-up
     [string]$UrlTest = 'http://localhost:8081/',

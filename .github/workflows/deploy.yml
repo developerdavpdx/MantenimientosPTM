@@ -8,7 +8,7 @@
 #      (production con "Required reviewers" para que alguien apruebe)
 #    - Variables del repositorio/ambiente (opcionales):
 #        PTM_SITIO_TEST  = C:\inetpub\wwwroot\MantenimientosTest
-#        PTM_SITIO_PROD  = C:\inetpub\wwwroot_ptm
+#        PTM_SITIO_PROD  = C:\inetpub\wwwroot\MantenimientosRelease
 #      Si no existen, se usan esas rutas por defecto.
 #    - Secrets MSDEPLOY_USER / MSDEPLOY_PASSWORD solo si publicas por Web Deploy
 #      remoto (puerto 8172). En modo local no se necesitan.
@@ -116,7 +116,7 @@ jobs:
           $site = Get-ChildItem "dist\*\site" -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $site) { throw 'No se encontro la carpeta del sitio en el artefacto.' }
           $destino = "${{ vars.PTM_SITIO_PROD }}"
-          if ([string]::IsNullOrWhiteSpace($destino)) { $destino = 'C:\inetpub\wwwroot_ptm' }
+          if ([string]::IsNullOrWhiteSpace($destino)) { $destino = 'C:\inetpub\wwwroot\MantenimientosRelease' }
           ./deploy/deploy-robocopy.ps1 -Environment PROD -Origen $site.FullName -Destino $destino
 
       - name: Publicar PROD (msdeploy)
