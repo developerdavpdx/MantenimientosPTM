@@ -3024,8 +3024,13 @@ En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo 
   - **Limpieza:** se regreso la solicitud 128 a cantidad 1 con el mismo endpoint; la bitacora conserva los dos cambios (`1 -> 2` y `2 -> 1`) y el dato quedo como estaba. **Sin datos de prueba pendientes.**
   - **Prevencion:** que el QA descargue el archivo y se inspeccione con Node/ExcelJS; no traer archivos/historiales por `browser_evaluate`.
 
+### E. Cierre del QA por UI y estado "Con no surtidas"
+
+- **Modal "Cambiar refaccion" probado en el portal** (tras reiniciar OpenCode para revivir el MCP): el lapiz esta **dentro del vale de salida** (`.btn-change-ref` en `#bodyArticulosSalida`), no en la fila del listado. Flujo: salida de OTMC-003 -> lapiz -> buscar `43000000099` -> seleccionar -> cantidad 2 -> Guardar. Resultado: toast **"Refaccion reemplazada correctamente"**, los modales se cierran solos (~2 s) y la grilla se refresca. El historial registro `CAMBIO 1 -> 2` con `lunatc@ptmexico.com`.
+- **Mejora "Con no surtidas"** (commit `c2adae6`): en la hoja **Backorder por articulo**, si el articulo tiene piezas entregadas y ademas lineas `NO SURTIDO`, se muestra **`Con no surtidas`** (glifo `◑`) en lugar de "Atendida" con % bajo. Validado con la exportacion real desde el portal: `42000000399` (7 solicitadas / 4 entregadas / 1 devuelta / 0 pendientes) -> `Con no surtidas`; `42000000402` -> `Atendida`; los no surtidos -> `No surtida`. Leyenda del Resumen actualizada.
+- **Limpieza:** la solicitud 128 se regreso a cantidad 1 (por API). La bitacora conserva los 4 `CAMBIO` (1->2 y 2->1 de las pruebas) y el dato quedo como estaba.
+
 ### D. Pendientes
 
 1. **PTM_2022_FINAL:** los scripts del backorder siguen en `PENDIENTES/PTM_2022_FINAL/ALMACEN/` (tabla + 4 SP, ya con el fix de DEVUELTA). Aplicar despues de cerrar TEST y publicar con el mismo metodo.
-2. **Mejora opcional (por confirmar):** un articulo con piezas entregadas y otras **no surtidas** se etiqueta "Atendida" si ya no tiene pendiente (ej. 42.86% surtido). Se propuso mostrar "Con no surtidas"; es solo JS.
-3. **Git:** commits `c5d352b`, `3c533f7`, `b988575`, `3e5c25e`, `8277b50`, `330e72e`, `fbab132`; **sin push** (no autorizado).
+2. **Git:** commits `c5d352b`, `3c533f7`, `b988575`, `3e5c25e`, `8277b50`, `330e72e`, `fbab132`, `36a2d78`, `c2adae6`; **sin push** (no autorizado).
