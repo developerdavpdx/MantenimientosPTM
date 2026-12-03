@@ -1,6 +1,6 @@
-﻿# Contexto de sesión — MantenimientosPTM
+# Contexto de sesión — MantenimientosPTM
 
-**Fecha:** 02/12/2026 (última sesión: 02/12/2026, ver sección 58)  
+**Fecha:** 03/12/2026 (última sesión: 03/12/2026, ver sección 59)  
 **Repositorio:** `C:\Paradox\DEVELOPMENT\MantenimientosPTM`
 
 ---
@@ -2997,3 +2997,38 @@ En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo 
 - **Bandejas:** `SCRIPTJS_MIGRACION_RAPIDA/TEST_JUNIO_2026/solicitud_refacciones_refactor.js` y `VIEWS_MIGRACION_RAPIDA/TEST_JUNIO_2026/SolicitudRefacciones.cshtml`.
 - **Export de ONPREMISE (TEST):** tabla nueva + los 4 `create.sql` de SP.
 - **Git:** commit local; **sin push** (no autorizado).
+---
+
+## 59. Sesion 03/12/2026 - Primer despliegue con robocopy en TEST y QA del backorder
+
+### A. Despliegue (CI/CD con robocopy)
+
+- **Nuevo script `deploy/deploy-robocopy.ps1`** y **`build.ps1 -CarpetaPlana`** (extrae `dist\<version>\site` del paquete Web Deploy). Workflow `deploy.yml` con metodo `robocopy|msdeploy` y variables `PTM_SITIO_TEST`/`PTM_SITIO_PROD`. Commits `b988575` y `3e5c25e`.
+- **Ruta real del sitio TEST:** `C:\inetpub\wwwroot\MantenimientosTest` (confirmada con el hash del JS servido y `Web.config` -> `TEST_JUNIO_2026`).
+- **Primer uso real:** kit `dist\deploy-kit_TEST_20261202_1638.zip` (22.9 MB) ejecutado en el servidor. `robocopy` codigo 3, `app_offline.htm` colocado y retirado, warm-up 200 en `http://129.80.97.150:8081/`. **No toco `Web.config`** y no borro archivos ajenos. Respaldo previo en `C:\backup\ptm_test_20261202`.
+- **Verificado desde desarrollo por HTTP:** JS servido == repo (hash) y `POST /Almacen/GetBackorderRefacciones` en UPPER_SNAKE.
+- **Nota de red:** desde la maquina de desarrollo el servidor solo expone 8081/8083 (445/3389/8172 cerrados), por eso el script se ejecuta EN el servidor (modelo del runner self-hosted).
+
+### B. Correcciones del reporte
+
+- **`3c533f7`:** el controller serializaba con `JavaScriptSerializer` (ignoraba los `[JsonProperty]`) y el Excel salia en ceros. Ahora responde con Json.NET (`Content(json, "application/json")`) y la accion es `ActionResult`. El logo usa ruta absoluta (`/Content/Images/LogoPTM.png`) porque la relativa daba 404 contra `/Almacen/`.
+- **`8277b50` + `330e72e`:** una refaccion **DEVUELTA** completa ya no cuenta como pendiente (`CANTIDAD_PENDIENTE = 0`). Script `ALTER PROCEDURE` aplicado en TEST por el usuario y validado (`OTMP-015` -> DEVUELTA con pendiente 0); movido a `APLICADOS/TEST_JUNIO_2026/ALMACEN/` y export de ONPREMISE actualizado.
+
+### C. QA (Partes A y B validadas; Parte C pendiente)
+
+- **Parte A (planta 1, diciembre) - OK:** 4 hojas, KPIs == endpoint (2 OTs, 7 lineas, 10 solicitadas, 5 entregadas, 1 devuelta, 0 pendientes, 5 no surtidas, 40% neto), fechas `dd/mm/yyyy` con valor de fecha, rellenos por estatus, `% Surtido` con formato porcentaje, bitacora de 7 `SOLICITUD` y **logo incrustado** (1 imagen).
+- **Parte B (planta 2, octubre) - OK:** `OTMP-015` -> Devuelta con pendiente 0; `OTMC-003` y `OTMC-004` -> Pendiente con pendiente 1. Validado por HTTP y generando el Excel con el mismo codigo (sin navegador).
+- **Rendimiento del endpoint:** 7 lineas ~296 ms, 30 lineas ~550 ms, 3 lineas ~251 ms (promedios de 4 llamadas; pico aislado 1.2 s).
+- **Parte C (cambio de refaccion OTMC-003, solicitud 128, 1 -> 2) - PENDIENTE:** el navegador del QA (Playwright MCP) murio. Causa exacta en `~/.local/share/opencode/log/opencode.log`:
+  - `mcp transport error server=playwright error="ReadBuffer exceeded maximum size of 10485760 bytes"`
+  - `MCP server process exited with code 1`
+  El agente intento leer el Excel (~300 KB) por `browser_evaluate` y el mensaje (workbook + historial de red con `--caps=network,devtools`) paso de 10 MB. OpenCode no reinicia solo el MCP; reiniciar Chrome no lo levanta (hay que reiniciar OpenCode o togglear `disabled` del bloque `playwright` en `opencode.jsonc`). El canal `browse` es otro navegador y estaba `paired-offline`.
+  - **Prevencion:** que el QA descargue el archivo y se inspeccione con Node/ExcelJS; no traer archivos/historiales por `browser_evaluate`.
+
+### D. Pendientes
+
+1. **Parte C del QA:** hacer el cambio de refaccion en OTMC-003 (solicitud 128, cantidad 1 -> 2) y validar bitacora (`CAMBIO 1 -> 2`), `Solicitud inicial 1 / Modificado 2 / Dif +1` y los totales por articulo. Alternativa: hacerlo por `POST /Almacen/ActualizarRefaccionOT` y validar por HTTP.
+2. **PTM_2022_FINAL:** los scripts del backorder siguen en `PENDIENTES/PTM_2022_FINAL/ALMACEN/` (tabla + 4 SP, ya con el fix de DEVUELTA). Aplicar despues de cerrar TEST y publicar con el mismo metodo.
+3. **Mejora opcional (por confirmar):** un articulo con piezas entregadas y otras **no surtidas** se etiqueta "Atendida" si ya no tiene pendiente (ej. 42.86% surtido). Se propuso mostrar "Con no surtidas"; es solo JS.
+4. **Dato de prueba:** si se hace la Parte C, la solicitud 128 queda en cantidad 2 (documentar/limpiar).
+5. **Git:** commits `c5d352b`, `3c533f7`, `b988575`, `3e5c25e`, `8277b50`, `330e72e`; **sin push** (no autorizado).
