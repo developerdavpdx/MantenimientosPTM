@@ -24,6 +24,7 @@ Cuando el usuario diga **"Actualiza el contexto por favor"** (o "cierra la sesi�
   - El resto de las contraseñas de prueba están en `CONTEXTO_SESION.md` (§34.F).
 - **Uso en producción:** estas cuentas **sí se pueden usar en `PTM_2022_FINAL` / producción SOLO en modo consulta** (navegar, filtrar, abrir modales y leer datos). **Nunca** ejecutar acciones que guarden, autoricen, firmen, cierren, eliminen o generen documentos en producción con ellas.
 - **Limpiar los datos de prueba** al terminar (filas de tiempos muertos, OTs, paros, etc.).
+- **Regla del agente de QA (navegador):** nunca devolver archivos, `innerHTML` completos, storages ni JSON de red por `browser_evaluate`: el MCP de Playwright **se cae si un mensaje pasa de 10 MB** (`ReadBuffer exceeded maximum size of 10485760 bytes`) y OpenCode no lo reinicia solo. Para validar un archivo (Excel/PDF/CSV) solo se **descarga** y se reporta la ruta; la inspección se hace fuera del navegador (Node/ExcelJS, lector de PDF). Si el MCP muere, reiniciar con `opencode service restart` + `opencode mcp list` **desde la raíz del proyecto** (el canal `browse` es independiente y se reconecta al abrir su perfil de Chrome).
 - Para Tiempos Muertos, validar el ciclo completo cuando aplique:
   1. Generar/liberar la orden (correctivo o preventivo) con el rol correspondiente.
   2. Atender/cerrar la orden con el técnico.
