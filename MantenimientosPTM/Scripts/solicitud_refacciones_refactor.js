@@ -4542,7 +4542,7 @@ class ExcelExporterBackorder {
             .sort((a, b) => (b.faltante - a.faltante) || (b.solicitado - a.solicitado))
             .slice(0, 10);
 
-        const hdrTop = ['Articulo', 'Descripcion', 'Faltante', 'Pendiente', 'No surtidas', 'Solicitado', 'Entregado'];
+        const hdrTop = ['Articulo', 'Descripcion', 'Faltante', 'Pendiente', 'No surtidas', 'Solicitado', 'Entregado', 'Devuelto'];
         hdrTop.forEach((h, i) => {
             const cell = ws.getRow(inicioTop + 1).getCell(i + 1);
             cell.value = h;
@@ -4554,7 +4554,7 @@ class ExcelExporterBackorder {
 
         let filaTop = inicioTop + 2;
         top.forEach((a, idx) => {
-            const vals = [a.itemCode, a.itemName, a.faltante, a.pendiente, a.noSurtidasPiezas, a.solicitado, a.entregado];
+            const vals = [a.itemCode, a.itemName, a.faltante, a.pendiente, a.noSurtidasPiezas, a.solicitado, a.entregado, a.devuelto];
             vals.forEach((v, i) => {
                 const cell = ws.getRow(filaTop).getCell(i + 1);
                 cell.value = v;
