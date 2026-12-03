@@ -79,8 +79,8 @@ if ($Simular) { Write-Aviso 'Modo SIMULACION: no se copia nada ni se activa app_
 # 1) Validaciones
 # ---------------------------------------------------------------------------
 if (-not (Test-Path $Origen)) { throw "No existe la carpeta de origen: $Origen" }
-if (-not (Test-Path (Join-Path $Origen 'Web.config'))) {
-    Write-Aviso "La carpeta de origen no tiene Web.config. Verifica que sea la publicacion del sitio."
+if (-not (Test-Path (Join-Path $Origen 'bin\MantenimientosPTM.dll'))) {
+    Write-Aviso "La carpeta de origen no tiene bin\MantenimientosPTM.dll. Verifica que sea la publicacion del sitio."
 }
 if (-not $Simular -and -not (Test-Path $Destino)) {
     throw "No existe la carpeta destino: $Destino (crea el sitio IIS primero)"

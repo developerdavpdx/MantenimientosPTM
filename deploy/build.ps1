@@ -120,10 +120,15 @@ if ($CarpetaPlana) {
         $zipObj.Dispose()
     }
 
-    if (-not (Test-Path (Join-Path $carpetaSitio 'Web.config'))) {
+    # El Web.config del build es el de DESARROLLO (DBADMIN). Nunca debe publicarse:
+    # el deploy conserva el del servidor. Se quita del paquete para evitar confusiones.
+    $webConfig = Join-Path $carpetaSitio 'Web.config'
+    if (Test-Path $webConfig) { Remove-Item $webConfig -Force }
+
+    if (-not (Test-Path (Join-Path $carpetaSitio 'bin\MantenimientosPTM.dll'))) {
         throw "No se genero la carpeta del sitio: $carpetaSitio"
     }
-    Write-Host "Carpeta plana lista: $carpetaSitio" -ForegroundColor Green
+    Write-Host "Carpeta plana lista: $carpetaSitio (sin Web.config; se conserva el del servidor)" -ForegroundColor Green
 }
 
 $manifest = Join-Path $carpetaVersion 'deploy-manifest.txt'
