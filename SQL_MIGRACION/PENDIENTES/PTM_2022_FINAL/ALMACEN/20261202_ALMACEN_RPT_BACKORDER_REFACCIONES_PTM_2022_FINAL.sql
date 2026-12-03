@@ -78,9 +78,12 @@ BEGIN
         MV."FECHA_ULTIMA_SALIDA",
         MV."FECHA_ULTIMA_DEVOLUCION",
 
-        -- Pendiente (backorder). No surtido / cerrada / eliminada no debe nada.
+        -- Pendiente (backorder). No surtido / cerrada / eliminada no debe nada;
+        -- si devolvio todo lo que salio, tampoco (el tecnico ya no necesita el material).
         CASE
             WHEN UPPER(SR."ESTATUS") IN ('ELIMINADA', 'CERRADA', 'NO SURTIDO') THEN 0
+            WHEN IFNULL(MV."SALIDAS", 0) > 0
+             AND IFNULL(MV."DEVOLUCIONES", 0) >= IFNULL(MV."SALIDAS", 0) THEN 0
             ELSE GREATEST(SR."CANTIDAD"
                           - (IFNULL(MV."SALIDAS", 0) - IFNULL(MV."DEVOLUCIONES", 0)), 0)
         END                                           AS "CANTIDAD_PENDIENTE",
