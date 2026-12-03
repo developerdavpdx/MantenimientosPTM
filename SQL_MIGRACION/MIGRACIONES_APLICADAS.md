@@ -63,6 +63,7 @@ Nota: “Aplicado/validado” significa que el usuario confirmó su ejecución/v
 | — | PTM_2022_FINAL | Mismo paquete "No surtir" | **Pendiente de aplicar** (producción, solo consulta) | Script listo en `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261201_REFACCIONES_NO_SURTIDO_PTM_2022_FINAL.sql`. Publicar con el JS de refacciones, el de correctivos/preventivos, la vista y el DLL. |
 | 02/12/2026 | TEST_JUNIO_2026 | Refacciones: historial de cambios + reporte de backorder (Excel) | Aplicado/validado | Tabla nueva `PdxMTTOBitacoraSolicitudesRefacciones` (con backfill `ORIGEN='BACKFILL'`); `SpPdxMTTOInsertarSolicitudRefaccion` y `SpPdxMTTOActualizarSolicitudRefaccion` registran cada cambio con usuario y fecha; nuevos `SpPdxMTTORptBackorderRefacciones` y `SpPdxMTTORptBitacoraRefacciones`. Scripts en `APLICADOS/TEST_JUNIO_2026/ALMACEN/20261202_*`. PTM: pendiente (`PENDIENTES/PTM_2022_FINAL/ALMACEN/20261202_*`). |
 | 03/12/2026 | TEST_JUNIO_2026 | Backorder: publicación con robocopy y fix de DEVUELTA | Aplicado/validado | Deploy con `deploy-robocopy.ps1` en `C:\inetpub\wwwroot\MantenimientosTest` (`app_offline`, sin tocar `Web.config`). Fix `CANTIDAD_PENDIENTE = 0` para líneas devueltas completas (`20261202_ALMACEN_RPT_BACKORDER_FIX_DEVUELTA_TEST_JUNIO_2026.sql`, en `APLICADOS`). QA Partes A y B OK; Parte C pendiente por caída del navegador del agente. |
+| 03/12/2026 | PTM_2022_FINAL | Backorder: BD + publicacion en produccion | Aplicado/validado | Tabla `PdxMTTOBitacoraSolicitudesRefacciones` + 4 SP; publicado con robocopy en `C:\inetpub\wwwroot\MantenimientosRelease` (`app_offline`, sin tocar `Web.config`); validacion de lectura en `:8083` (18 OTs / 30 lineas / 68 solicitadas / 35 entregadas / 0 devueltas / 28 pendientes / 5 no surtidas / 33 faltante / 51.5%). |
 
 ## Detalle de los cambios clave
 
@@ -348,7 +349,7 @@ Motivo: contienen versiones anteriores del SP de rango. La versión vigente est�
 
 ## Pendientes SQL
 
-- **2026-12-02 (refacciones / backorder):** **TEST_JUNIO_2026 aplicado** (`APLICADOS/TEST_JUNIO_2026/ALMACEN/20261202_*`); falta validar en portal y publicar DLL + JS + vista. **PTM_2022_FINAL pendiente** (`PENDIENTES/PTM_2022_FINAL/ALMACEN/20261202_*`): tabla nueva + 4 SP (2 `ALTER` + 2 `CREATE`).
+- **2026-12-02 (refacciones / backorder):** **TEST_JUNIO_2026 aplicado** (`APLICADOS/TEST_JUNIO_2026/ALMACEN/20261202_*`); falta validar en portal y publicar DLL + JS + vista. **PTM_2022_FINAL aplicado, publicado y validado (03/12)** (`APLICADOS/PTM_2022_FINAL/ALMACEN/20261202_*`); export de ONPREMISE actualizado.
 
 - **2026-12-02 (refacciones / abreviatura):** **TEST aplicado** (2026-12-02) → `APLICADOS/TEST_JUNIO_2026/ALMACEN/20261202_*` (candado, conciliación y **listado sin duplicar**). **PTM_2022_FINAL pendiente**: los 3 scripts en `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261202_*` (produccion: la conciliacion requiere autorizacion).
 - **PTM_2022_FINAL "No surtir" (01/12):** `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261201_REFACCIONES_NO_SURTIDO_PTM_2022_FINAL.sql`, **sin aplicar**.

@@ -3031,7 +3031,15 @@ En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo 
 - **Limpieza:** la solicitud 128 se regreso a cantidad 1 (por API). La bitacora conserva los 4 `CAMBIO` (1->2 y 2->1 de las pruebas) y el dato quedo como estaba.
 
 - **Ciclo completo "No surtir" (03/12, TEST):** con `lunatc` (planta 2), OTMC-003 -> vale de salida -> "No surtir" (solicitud 128). Resultado: la solicitud quedo **NO SURTIDO**, la OT paso a **Liberado (2)** en Correctivos, la fila del listado muestra **"No surtido"** y el reporte lo refleja: articulo `43000000099` -> **No surtida** (1 solicitada / 1 no surtida / 1 faltante); Detalle `OTMC-003` -> `No surtida` con pendiente 0; Bitacora `NO_SURTIDO` con estatus `Pendiente -> NO SURTIDO` y usuario. `OTMC-004` sigue **Pendiente** y su OT en 3 (no se libero). El historial de OTMC-003 conserva los 4 `CAMBIO` de las pruebas anteriores.
+### F. Publicacion en PTM_2022_FINAL (03/12/2026)
+
+- **BD aplicada por el usuario** en `PTM_2022_FINAL`: tabla `PdxMTTOBitacoraSolicitudesRefacciones` + indice + backfill, los 2 `ALTER` y los 2 SP del reporte. Scripts movidos a `APLICADOS/PTM_2022_FINAL/ALMACEN/`.
+- **Publicacion:** kit `deploy-kit_PTM_20261203_1035.zip` con `deploy-robocopy.ps1` en `C:\inetpub\wwwroot\MantenimientosRelease` (`:8083`). `app_offline` automatico, `Web.config` del servidor intacto, warm-up 200. Respaldo previo en `C:\backup\ptm_20261203`.
+- **Verificacion:** JS servido == repo (hash), vista con el boton y endpoint en UPPER_SNAKE (30 lineas en diciembre). Exportacion de lectura en produccion: 4 hojas, 18 OTs, 30 lineas, 68 solicitadas / 35 entregadas / 0 devueltas / 28 pendientes / 5 no surtidas / 33 faltante, % Surtido neto 51.5%.
+- **Export de ONPREMISE (PTM) actualizado** con la tabla y los 4 SP (2 con historial + 2 del reporte).
+- **Pipeline:** el build y el kit ya **no incluyen `Web.config`** (se conserva el del servidor); `deploy-robocopy.ps1` valida por `bin\MantenimientosPTM.dll` y usa `129.80.97.150` para el warm-up.
+
 ### D. Pendientes
 
-1. **PTM_2022_FINAL:** los scripts del backorder siguen en `PENDIENTES/PTM_2022_FINAL/ALMACEN/` (tabla + 4 SP, ya con el fix de DEVUELTA). Aplicar despues de cerrar TEST y publicar con el mismo metodo.
-2. **Git:** commits `c5d352b`, `3c533f7`, `b988575`, `3e5c25e`, `8277b50`, `330e72e`, `fbab132`, `36a2d78`, `c2adae6`; **sin push** (no autorizado).
+1. **Git:** commits `c5d352b`, `3c533f7`, `b988575`, `3e5c25e`, `8277b50`, `330e72e`, `fbab132`, `36a2d78`, `c2adae6`, `db7c974`, `3865aed`, `94f208e`, `f8a436e`, `bfff978`, `273f578`, `4b47b97`, `08e27f9`, `6fc122c`, `ba49af0`, `555e82a`, `f90dc37` y los del cierre; **sin push** (no autorizado).
+2. **Datos de prueba en TEST:** `OTMC-003` quedo Liberado y la solicitud 128 `NO SURTIDO` por el ciclo de prueba; opcional restaurarlos con SQL.
