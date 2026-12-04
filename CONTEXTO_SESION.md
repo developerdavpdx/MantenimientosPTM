@@ -3070,4 +3070,10 @@ En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo 
 1. **Push:** los commits de la sesion estan locales; **sin push** (no autorizado).
 2. **Datos de prueba en TEST:** `OTMC-003` quedo **Liberado** y la solicitud **128** en `NO SURTIDO` por el ciclo de prueba; opcional restaurarlos con SQL.
 3. **Conciliacion de devoluciones SAP:** oportunidad (no implementada) + `U_PDX_SOLICITUD` por linea para mapeo exacto.
-4. **Commits sin subir:** `c5d352b`, `3c533f7`, `b988575`, `3e5c25e`, `8277b50`, `330e72e`, `fbab132`, `36a2d78`, `c2adae6`, `db7c974`, `3865aed`, `94f208e`, `f8a436e`, `bfff978`, `273f578`, `4b47b97`, `08e27f9`, `6fc122c`, `ba49af0`, `555e82a`, `f90dc37`, `2b296d9` y este cierre.
+4. **DBADMIN atrasado (trial offline desde el 27/11):** cuando vuelva hay que aplicarle **todo lo posterior al 27/11** con `CREATE OR REPLACE` (HANA Cloud) y schema `DBADMIN`:
+   - normalizacion de metricas y bitacoras (scripts en `OBSOLETO/DBADMIN_NO_APLICADO_20261127/`);
+   - "No surtir" en los 5 SP (01/12);
+   - `SpPdxMTTOValidarSurtidoSAP` + criterio NETO en 5 SP + solicitante coherente + listado con estatus mixto (02/12);
+   - paquete del backorder: tabla `PdxMTTOBitacoraSolicitudesRefacciones` + 2 SP con historial + 2 SP del reporte (03/12).
+   Los scripts actuales estan calificados a `TEST_JUNIO_2026`/`PTM_2022_FINAL` y usan `ALTER PROCEDURE`; para DBADMIN hay que adaptarlos a `CREATE OR REPLACE` y schema `DBADMIN`. Mientras tanto, el `Web.config` local sigue apuntando a DBADMIN (no corre sin el trial).
+5. **Commits sin subir:** `c5d352b`, `3c533f7`, `b988575`, `3e5c25e`, `8277b50`, `330e72e`, `fbab132`, `36a2d78`, `c2adae6`, `db7c974`, `3865aed`, `94f208e`, `f8a436e`, `bfff978`, `273f578`, `4b47b97`, `08e27f9`, `6fc122c`, `ba49af0`, `555e82a`, `f90dc37`, `2b296d9` y este cierre.
