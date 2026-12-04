@@ -1,6 +1,6 @@
 # Contexto de sesión — MantenimientosPTM
 
-**Fecha:** 03/12/2026 (última sesión: 03/12/2026, ver sección 59)  
+**Fecha:** 04/12/2026 (última sesión: 04/12/2026, ver sección 60)  
 **Repositorio:** `C:\Paradox\DEVELOPMENT\MantenimientosPTM`
 
 ---
@@ -3043,3 +3043,31 @@ En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo 
 
 1. **Git:** commits `c5d352b`, `3c533f7`, `b988575`, `3e5c25e`, `8277b50`, `330e72e`, `fbab132`, `36a2d78`, `c2adae6`, `db7c974`, `3865aed`, `94f208e`, `f8a436e`, `bfff978`, `273f578`, `4b47b97`, `08e27f9`, `6fc122c`, `ba49af0`, `555e82a`, `f90dc37` y los del cierre; **sin push** (no autorizado).
 2. **Datos de prueba en TEST:** `OTMC-003` quedo Liberado y la solicitud 128 `NO SURTIDO` por el ciclo de prueba; opcional restaurarlos con SQL.
+
+---
+
+## 60. Sesion 04/12/2026 - Cierre: devoluciones capturadas directo en SAP y estado final
+
+### A. Duda del usuario: devolucion directa en SAP
+
+- **Pregunta:** si capturan una devolucion directo en SAP (InventoryGenEntries / OIGN) con la OT y las referencias, el portal la reconoce?
+- **Respuesta: NO.** El portal lee las devoluciones **solo** de `PdxMTTOMovimientosAlmacen` (`TIPO='DEVOLUCION'`). De ahi salen: el balance (`SpPdxMTTOGetBalanceOT`), el listado (`SpPdxMTTOConsultaSolicitudesRefaccionesMP`), la liberacion (`SpPdxMTTOActualizarSolicitudRefaccion`, `SpPdxMTTOUpdateEstatusSolicitud`, `ActualizaMC/MP`), el modal de devolucion (`GetSalidasPorOT`/`GetDevolucionesPorOT`), el reporte de backorder y el candado `SpPdxMTTOValidarSurtidoSAP` (consulta salidas en `OIGE` por `U_PDX_ORDEN_TRABAJO`, pero resta **solo** las devoluciones de la plataforma).
+- **Efecto:** el inventario se mueve en SAP, pero el saldo de la solicitud no cambia, la columna **Devuelto** del reporte queda en 0, el boton de devolucion sigue disponible y el candado de salida puede bloquear una salida legitima (es conservador, no duplica).
+- **Dato util:** el documento de devolucion del portal graba en la cabecera `U_PDX_ORDEN_TRABAJO` y `U_U_PDX_SOLICITANTE`, y por linea `U_EMPLEADO` (recibe), `U_ALMACENISTA` (entrega), los 4 `CostingCode` y la cantidad; el `JournalMemo` lleva la solicitud y la OT. Con eso **una conciliacion es viable** (mismo patron que la conciliacion de salidas de `OTMC-065`).
+- **Riesgo de conciliar:** SAP no guarda el `ID_SOLICITUD` por linea; si el mismo articulo esta en dos solicitudes de la misma OT hay ambiguedad. Mejora propuesta: agregar `U_PDX_SOLICITUD` por linea en el documento de devolucion.
+- **Recomendacion:** devolver **siempre por el portal**. Si van a capturar en SAP, construir la conciliacion + reporte de diferencias. **No implementado:** queda como oportunidad.
+
+### B. Estado final de la sesion
+
+- **TEST_JUNIO_2026 y PTM_2022_FINAL:** paquete del backorder (tabla de bitacora + 4 SP + reporte Excel) **aplicado, publicado y validado**.
+  - PTM (`:8083`, solo lectura): 18 OTs, 30 lineas, 68 solicitadas / 35 entregadas / 0 devueltas / 28 pendientes / 5 no surtidas / 33 faltante, **% Surtido neto 51.5 %**.
+- **Despliegue:** `build.ps1 -CarpetaPlana` + `deploy-robocopy.ps1` (app_offline, **sin tocar `Web.config`**, valida por DLL, IP real `129.80.97.150`, log y warm-up). Rutas confirmadas: TEST `C:\inetpub\wwwroot\MantenimientosTest` (`:8081`), PROD `C:\inetpub\wwwroot\MantenimientosRelease` (`:8083`). Respaldos en `C:\backup\ptm_test_20261202` y `C:\backup\ptm_20261203`.
+- **QA:** ciclo completo "No surtir" validado (solicitud `NO SURTIDO`, **OTMC-003 a Liberado**, listado y bitacora del reporte reflejandolo). Exportaciones reales validadas en TEST y en PTM.
+- **MCP de Playwright:** recordar la regla de 10 MB (no serializar archivos por `browser_evaluate`); si muere, `opencode service restart` + `opencode mcp list` desde la raiz del proyecto. Config con `--caps=network` (sin `devtools`).
+
+### C. Pendientes
+
+1. **Push:** los commits de la sesion estan locales; **sin push** (no autorizado).
+2. **Datos de prueba en TEST:** `OTMC-003` quedo **Liberado** y la solicitud **128** en `NO SURTIDO` por el ciclo de prueba; opcional restaurarlos con SQL.
+3. **Conciliacion de devoluciones SAP:** oportunidad (no implementada) + `U_PDX_SOLICITUD` por linea para mapeo exacto.
+4. **Commits sin subir:** `c5d352b`, `3c533f7`, `b988575`, `3e5c25e`, `8277b50`, `330e72e`, `fbab132`, `36a2d78`, `c2adae6`, `db7c974`, `3865aed`, `94f208e`, `f8a436e`, `bfff978`, `273f578`, `4b47b97`, `08e27f9`, `6fc122c`, `ba49af0`, `555e82a`, `f90dc37`, `2b296d9` y este cierre.
