@@ -387,6 +387,13 @@ namespace MantenimientosPTM
             [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate)]
             [DefaultValue("")]
             public string Tipo { get; set; }
+
+            // IDONEO / ALTERNATIVO. Va AL FINAL a propósito: ConvertToHanaParameters
+            // arma los parámetros en el orden de las propiedades y el SP lo recibe
+            // como último parámetro (p_TIPO_REFACCION).
+            [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate)]
+            [DefaultValue("IDONEO")]
+            public string TipoRefaccion { get; set; }
         }
 
         // ✅ Modelo para múltiples artículos en solicitud de refacción

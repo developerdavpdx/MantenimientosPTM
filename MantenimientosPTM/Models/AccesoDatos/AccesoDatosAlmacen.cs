@@ -491,6 +491,9 @@ namespace MantenimientosPTM
             [JsonProperty("NIVEL_URGENCIA")]
             public string NivelUrgencia { get; set; }
 
+            [JsonProperty("TIPO_REFACCION")]
+            public string TipoRefaccion { get; set; }
+
             [JsonProperty("ESTATUS")]
             public string Estatus { get; set; }
 
@@ -556,6 +559,9 @@ namespace MantenimientosPTM
 
             [JsonProperty("NIVEL_URGENCIA")]
             public string NivelUrgencia { get; set; }
+
+            [JsonProperty("TIPO_REFACCION")]
+            public string TipoRefaccion { get; set; }
 
             [JsonProperty("DESCRIPCION_NECESIDAD")]
             public string DescripcionNecesidad { get; set; }
@@ -736,6 +742,9 @@ namespace MantenimientosPTM
 
             [JsonProperty("NIVEL_URGENCIA")]
             public string NivelUrgencia { get; set; }
+
+            [JsonProperty("TIPO_REFACCION")]
+            public string TipoRefaccion { get; set; }
 
             [JsonProperty("DESCRIPCION_NECESIDAD")]
             public string DescripcionNecesidad { get; set; }
@@ -1119,6 +1128,10 @@ namespace MantenimientosPTM
 
             [JsonProperty("USUARIOATIENDE")]
             public string UsuarioAtiende { get; set; }
+
+            // IDONEO / ALTERNATIVO (por articulo); null = no se modifica.
+            [JsonProperty("TIPO_REFACCION")]
+            public string TipoRefaccion { get; set; }
         }
 
         public class EmpleadoRol
@@ -1197,6 +1210,9 @@ namespace MantenimientosPTM
 
             [JsonProperty("NIVEL_URGENCIA")]
             public string NivelUrgencia { get; set; }
+
+            [JsonProperty("TIPO_REFACCION")]
+            public string TipoRefaccion { get; set; }
 
             [JsonProperty("FECHA_SOLICITUD")]
             public string FechaSolicitud { get; set; }
@@ -1368,6 +1384,12 @@ namespace MantenimientosPTM
 
             [JsonProperty("ESTATUS_NUEVO")]
             public string EstatusNuevo { get; set; }
+
+            [JsonProperty("TIPO_ANTERIOR")]
+            public string TipoAnterior { get; set; }
+
+            [JsonProperty("TIPO_NUEVO")]
+            public string TipoNuevo { get; set; }
 
             [JsonProperty("USUARIO")]
             public string Usuario { get; set; }

@@ -332,6 +332,9 @@ namespace MantenimientosPTM
             [DefaultValue("")]
             public int IdMantenimiento { get; set; }
 
+            // IDONEO / ALTERNATIVO (por articulo). Default IDONEO.
+            [JsonProperty("TipoRefaccion")]
+            public string TipoRefaccion { get; set; }
 
         }
 
@@ -365,6 +368,10 @@ namespace MantenimientosPTM
 
             [JsonProperty("Planta")]
             public string Planta { get; set; }
+
+            // IDONEO / ALTERNATIVO (por articulo). Default IDONEO.
+            [JsonProperty("TipoRefaccion")]
+            public string TipoRefaccion { get; set; }
         }
 
         // ✅ Puedes ponerla en tu carpeta de Models o DTOs

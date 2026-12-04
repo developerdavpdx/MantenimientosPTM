@@ -954,7 +954,11 @@ namespace MantenimientosPTM.Controllers
                         Estatus = RequestData.Estatus,
                         IdMantenimiento = RequestData.IdMantenimiento,
                         Planta = RequestData.Planta,
-                        Tipo = "1"
+                        Tipo = "1",
+                        // IDONEO / ALTERNATIVO: solo se aceptan esos dos valores.
+                        TipoRefaccion = (articulo.TipoRefaccion ?? string.Empty).Trim().ToUpper() == "ALTERNATIVO"
+                            ? "ALTERNATIVO"
+                            : "IDONEO"
                     };
 
 

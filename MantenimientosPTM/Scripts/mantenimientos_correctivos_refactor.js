@@ -577,12 +577,18 @@ class MantenimientosCorrectivosApp {
                                 </td>`;
                             }
 
+                            const tipoRef = (item.TIPO_REFACCION || 'IDONEO').toUpperCase();
+                            const tipoBadge = tipoRef === 'ALTERNATIVO'
+                                ? '<span class="badge bg-warning text-dark">Alternativo</span>'
+                                : '<span class="badge bg-success">Idóneo</span>';
+
                             html += `
                             <tr>
                                 <td>${escapeHtml(item.REFACCION_SOLICITADA || '')}</td>
                                 <td>${escapeHtml(item.NOMBRE_ARTICULO || '')}</td>
                                 <td class="text-center">${escapeHtml(item.CANTIDAD || 0)}</td>
                                 <td class="text-center">${escapeHtml(item.NIVEL_URGENCIA || '')}</td>
+                                <td class="text-center">${tipoBadge}</td>
                                 <td class="text-center">
                                     <span class="badge ${classBadge}">${escapeHtml(textoEstatus)}</span>
                                 </td>
@@ -1933,7 +1939,8 @@ class MantenimientoManager {
                 NivelUrgencia: $('#RurgenciaRefaccion').val(),
                 DescripcionNecesidad: $('#RdescripcionNecesidad').val(),
                 UsuarioSolicita: this.datos_usuario[0].EMAIL,
-                Planta: this.datos_usuario[0].PLANTA
+                Planta: this.datos_usuario[0].PLANTA,
+                TipoRefaccion: art.TipoRefaccion || 'IDONEO'
             })),
             OrdenTrabajo: $('#ROT').val(),
             IdEquipo: this.ID_EQUIPO,

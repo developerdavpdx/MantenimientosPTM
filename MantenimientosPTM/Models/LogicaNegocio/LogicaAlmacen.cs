@@ -398,6 +398,17 @@ namespace MantenimientosPTM
                         newLine["U_EMPLEADO"] = payload.DataMovimiento.Recibe; //AUTORIZA (RECIBE)
                         newLine["U_ALMACENISTA"] = payload.DataMovimiento.Entrega; //ALMACENISTA (ENTREGA)
 
+                        // Tipo de refaccion capturado por el tecnico (y ajustable por almacen):
+                        // IDONEO / ALTERNATIVO. El UDF de la LINEA se configura por ambiente
+                        // (appSettings "SapUdfTipoRefaccion"); si no esta definido no se envia,
+                        // para no romper las salidas en companias donde el campo no existe.
+                        var tipoRefaccion = (linea["TIPO_REFACCION"]?.ToString() ?? string.Empty).Trim().ToUpper();
+                        var udfTipoRefaccion = (ConfigurationManager.AppSettings["SapUdfTipoRefaccion"] ?? string.Empty).Trim();
+                        if (!string.IsNullOrWhiteSpace(udfTipoRefaccion))
+                        {
+                            newLine[udfTipoRefaccion] = tipoRefaccion == "ALTERNATIVO" ? "ALTERNATIVO" : "IDONEO";
+                        }
+
 
                         // ✅ Cuenta contable si aplica
                         if (!string.IsNullOrWhiteSpace(linea["CuentaContable"]?.ToString()))

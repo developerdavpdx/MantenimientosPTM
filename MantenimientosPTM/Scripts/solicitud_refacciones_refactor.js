@@ -152,6 +152,8 @@ class SolicitudRefaccionesApp {
 
             self.solicitudManager.IdSolicitudR = $btn.data('idsolicitud');
             self.solicitudManager.OrdenTrabajo = $btn.data('ordentrabajo');
+            // El tipo actual se conserva como default en el select al reemplazar la refaccion
+            self.gestionArticulosMP.TipoRefaccionDefault = String($btn.data('tipo') || 'IDONEO').toUpperCase();
             self.gestionArticulosMP.articulosAgregados = [];
             $("#bodyArticulosRefaccionMP").empty();
             $("#solicitarRefAlmModal").modal("show");
@@ -1599,7 +1601,8 @@ class SolicitudManager {
             REFACCIONSOLICITADA: articulos[0].CodigoArticulo,
             CANTIDAD: cantidad,
             ORDENTRABAJO: this.OrdenTrabajo,
-            USUARIOATIENDE: this.datos_usuario[0].EMAIL
+            USUARIOATIENDE: this.datos_usuario[0].EMAIL,
+            TIPO_REFACCION: (articulos[0].TipoRefaccion || 'IDONEO')
         };
 
         // Reutilizar la lógica común
@@ -1899,7 +1902,7 @@ class SolicitudManager {
         if (!articulos || articulos.length === 0) {
             tbody.html(`
         <tr>
-            <td colspan="19" class="text-center text-muted py-4">
+            <td colspan="20" class="text-center text-muted py-4">
                 <i class="bi bi-inbox me-2"></i>No hay artículos disponibles
             </td>
         </tr>
@@ -2019,6 +2022,12 @@ class SolicitudManager {
 
             const urgenciaText = art.NIVEL_URGENCIA || 'N/A';
 
+            // Tipo de refaccion (por linea): IDONEO / ALTERNATIVO
+            const tipoRefaccion = String(art.TIPO_REFACCION || 'IDONEO').toUpperCase();
+            const tipoRefaccionBadge = tipoRefaccion === 'ALTERNATIVO'
+                ? { texto: 'Alternativo', className: 'bg-warning text-dark' }
+                : { texto: 'Idóneo', className: 'bg-success' };
+
             // ✅ CAMBIO AQUÍ: Indicador visual de pendiente
             // Solo mostrar si hay pendiente SIN CONTAR DEVOLUCIONES
             const indicadorPendiente = (cantidadPendiente > 0 && !esCancelada && !completamenteSurtido && !tieneDevolucionParcial && !tienDevolucionTotal)
@@ -2051,6 +2060,7 @@ class SolicitudManager {
                            data-codigo="${refaccionSolicitada}"
                            data-nombrearticulo="${art.NOMBRE_ARTICULO}"
                            data-ordentrabajo="${art.ORDEN_TRABAJO}"
+                           data-tipo="${(art.TIPO_REFACCION || 'IDONEO')}"
                            data-bs-toggle="tooltip"
                            title="🔄 Cambiar refacción">
                        <i class="bi bi-arrow-repeat fs-6"></i>
@@ -2172,6 +2182,11 @@ class SolicitudManager {
                 <td class="text-center align-middle">
                     <span class="badge ${urgenciaClass}">
                         <i class="bi bi-exclamation-triangle-fill me-1"></i>${urgenciaText}
+                    </span>
+                </td>
+                <td class="text-center align-middle">
+                    <span class="badge ${tipoRefaccionBadge.className}">
+                        <i class="bi bi-tags-fill me-1"></i>${tipoRefaccionBadge.texto}
                     </span>
                 </td>
                 <td class="text-center align-middle">
@@ -4189,6 +4204,7 @@ class ExcelExporterBackorder {
             ot: l.ORDEN_TRABAJO || '',
             planta: l.PLANTA || '',
             urgencia: l.NIVEL_URGENCIA || '',
+            tipo: String(l.TIPO_REFACCION || 'IDONEO').toUpperCase(),
             fechaSolicitud: this._fecha(l.FECHA_SOLICITUD),
             itemCode: l.ITEMCODE || '',
             itemName: l.ITEMNAME || '',
@@ -4630,7 +4646,9 @@ class ExcelExporterBackorder {
                     pendiente: 0,
                     noSurtidasPiezas: 0,
                     lineas: 0,
-                    noSurtidas: 0
+                    noSurtidas: 0,
+                    idoneos: 0,
+                    alternativos: 0
                 });
             }
             const a = mapa.get(key);
@@ -4641,6 +4659,7 @@ class ExcelExporterBackorder {
             a.devuelto += l.devuelta;
             a.pendiente += l.pendiente;
             a.lineas += 1;
+            if (l.tipo === 'ALTERNATIVO') a.alternativos += 1; else a.idoneos += 1;
             if (l.estado === 'NO SURTIDO') {
                 a.noSurtidas += 1;
                 // Piezas que quedaron sin cubrir en la linea no surtida (lo entregado se descuenta).
@@ -4662,7 +4681,9 @@ class ExcelExporterBackorder {
             noSurtidasPiezas: a.noSurtidasPiezas,
             faltante: a.pendiente + a.noSurtidasPiezas,
             lineas: a.lineas,
-            noSurtidas: a.noSurtidas
+            noSurtidas: a.noSurtidas,
+            idoneos: a.idoneos,
+            alternativos: a.alternativos
         }));
     }
 
@@ -4687,7 +4708,9 @@ class ExcelExporterBackorder {
             { h: 'No surtidas', w: 12 },
             { h: 'Faltante', w: 12 },
             { h: '% Surtido neto', w: 13 },
-            { h: 'Estado', w: 15 }
+            { h: 'Estado', w: 15 },
+            { h: 'Idoneos', w: 10 },
+            { h: 'Alternativos', w: 12 }
         ];
         cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.w; });
 
@@ -4720,7 +4743,8 @@ class ExcelExporterBackorder {
             const valores = [
                 a.itemCode, a.itemName, a.umi, a.numOts,
                 a.inicial, a.solicitado, a.entregado, a.devuelto, a.pendiente,
-                a.noSurtidasPiezas, a.faltante, pct, info.texto
+                a.noSurtidasPiezas, a.faltante, pct, info.texto,
+                a.idoneos, a.alternativos
             ];
 
             valores.forEach((v, i) => {
@@ -4729,13 +4753,13 @@ class ExcelExporterBackorder {
                 cell.font = { size: 9 };
                 cell.border = this._borde();
                 cell.alignment = {
-                    horizontal: (i >= 3 && i <= 10) ? 'right' : 'left',
+                    horizontal: (i >= 3 && i <= 10) || i === 13 || i === 14 ? 'right' : 'left',
                     vertical: 'middle',
                     wrapText: i === 1,
                     indent: (i === 0 || i === 1 || i === 12) ? 1 : 0
                 };
                 if (i === 11) cell.numFmt = '0.0%';
-                if (i >= 3 && i <= 10) cell.numFmt = '#,##0';
+                if ((i >= 3 && i <= 10) || i === 13 || i === 14) cell.numFmt = '#,##0';
                 if (i === 12) {
                     cell.font = { size: 9, bold: true, color: { argb: 'FF' + info.font } };
                     if (info.fill) {
@@ -4763,21 +4787,24 @@ class ExcelExporterBackorder {
             acc.noSurtidasPiezas += a.noSurtidasPiezas;
             acc.faltante += a.faltante;
             acc.ots += a.numOts;
+            acc.idoneos += a.idoneos;
+            acc.alternativos += a.alternativos;
             return acc;
-        }, { solicitado: 0, inicial: 0, entregado: 0, devuelto: 0, pendiente: 0, noSurtidasPiezas: 0, faltante: 0, ots: 0 });
+        }, { solicitado: 0, inicial: 0, entregado: 0, devuelto: 0, pendiente: 0, noSurtidasPiezas: 0, faltante: 0, ots: 0, idoneos: 0, alternativos: 0 });
 
         const filaTot = fila;
         ['TOTAL', '', '', tot.ots, tot.inicial, tot.solicitado, tot.entregado, tot.devuelto, tot.pendiente,
             tot.noSurtidasPiezas, tot.faltante,
-            tot.solicitado > 0 ? ((tot.entregado - tot.devuelto) / tot.solicitado) : 0, '']
+            tot.solicitado > 0 ? ((tot.entregado - tot.devuelto) / tot.solicitado) : 0, '',
+            tot.idoneos, tot.alternativos]
             .forEach((v, i) => {
                 const cell = ws.getRow(filaTot).getCell(i + 1);
                 cell.value = v === '' ? null : v;
                 cell.font = { size: 9, bold: true };
                 cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE3EDF7' } };
                 cell.border = this._borde();
-                cell.alignment = { horizontal: (i >= 3 && i <= 10) ? 'right' : 'left', vertical: 'middle', indent: (i === 0) ? 1 : 0 };
-                if (i >= 3 && i <= 10) cell.numFmt = '#,##0';
+                cell.alignment = { horizontal: (i >= 3 && i <= 10) || i === 13 || i === 14 ? 'right' : 'left', vertical: 'middle', indent: (i === 0) ? 1 : 0 };
+                if ((i >= 3 && i <= 10) || i === 13 || i === 14) cell.numFmt = '#,##0';
                 if (i === 11) cell.numFmt = '0.0%';
             });
 
@@ -4834,7 +4861,8 @@ class ExcelExporterBackorder {
             { h: 'Entrega devolucion', w: 30 },
             { h: 'Folios SAP', w: 22 },
             { h: 'Aprob. mtto.', w: 9 },
-            { h: 'Rechazo devolucion', w: 26 }
+            { h: 'Rechazo devolucion', w: 26 },
+            { h: 'Tipo', w: 13 }
         ];
         cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.w; });
 
@@ -4888,7 +4916,8 @@ class ExcelExporterBackorder {
                 l.entregaDevolucion,
                 l.folios,
                 (l.aprobacion || '—'),
-                l.motivoRechazo
+                l.motivoRechazo,
+                (l.tipo === 'ALTERNATIVO' ? 'Alternativo' : 'Idóneo')
             ];
 
             valores.forEach((v, i) => {
@@ -4963,7 +4992,9 @@ class ExcelExporterBackorder {
             { h: 'Estatus anterior', w: 14 },
             { h: 'Estatus nuevo', w: 14 },
             { h: 'Origen', w: 10 },
-            { h: 'Comentarios', w: 40 }
+            { h: 'Comentarios', w: 40 },
+            { h: 'Tipo anterior', w: 13 },
+            { h: 'Tipo nuevo', w: 13 }
         ];
         cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.w; });
 
@@ -5002,7 +5033,9 @@ class ExcelExporterBackorder {
                 b.ESTATUS_ANTERIOR || '',
                 b.ESTATUS_NUEVO || '',
                 b.ORIGEN || '',
-                b.COMENTARIOS || ''
+                b.COMENTARIOS || '',
+                b.TIPO_ANTERIOR || '',
+                b.TIPO_NUEVO || ''
             ];
 
             valores.forEach((v, i) => {

@@ -3953,6 +3953,9 @@ class GestionArticulosCustom {
         this.GrupoArticulos = GrupoArticulos;
         this.MultipleArticulo = MultipleArticulo;
         this.datos_usuario = datos_usuario;
+        // Tipo con el que nace cada articulo agregado (IDONEO por default).
+        // Almacen lo ajusta al reemplazar una refaccion para conservar el tipo actual.
+        this.TipoRefaccionDefault = 'IDONEO';
     }
 
     buscarArticulos(query, Usuario, ValidarCap) {
@@ -4033,7 +4036,7 @@ class GestionArticulosCustom {
             AlertManager.mostrar('El artículo ya está en la lista.', 'warning', this._ModalContainer);
             return;
         }
-        this.articulosAgregados.push({ CodigoArticulo: articulo.CodigoArticulo, StockDisponible: articulo.StockDisponible, DescripcionArticulo: articulo.DescripcionArticulo, Cantidad: 1 });
+        this.articulosAgregados.push({ CodigoArticulo: articulo.CodigoArticulo, StockDisponible: articulo.StockDisponible, DescripcionArticulo: articulo.DescripcionArticulo, Cantidad: 1, TipoRefaccion: this.TipoRefaccionDefault || 'IDONEO' });
         this.renderizarTabla();
     }
 
@@ -4042,14 +4045,17 @@ class GestionArticulosCustom {
         tbody.empty();
         if (this.articulosAgregados.length === 0) {
             const emptyRowId = this._tbodyId.includes('MP') ? 'filaSinArticulosMP' : 'filaSinArticulosMC';
-            tbody.html(`<tr id="${emptyRowId}"><td colspan="6" class="text-center text-muted py-3"><i class="bi bi-info-circle me-1"></i>Busque y seleccione un artículo para agregarlo</td></tr>`);
+            tbody.html(`<tr id="${emptyRowId}"><td colspan="7" class="text-center text-muted py-3"><i class="bi bi-info-circle me-1"></i>Busque y seleccione un artículo para agregarlo</td></tr>`);
             return;
         }
         this.articulosAgregados.forEach((articulo, index) => {
-            const row = $(`<tr><td class="text-center">${index + 1}</td><td class="text-center">${articulo.CodigoArticulo}</td><td>${articulo.DescripcionArticulo}</td><td class="text-center">${articulo.StockDisponible}</td><td class="text-center"><input type="number" class="form-control form-control-sm text-center cantidad-articulo" value="${articulo.Cantidad}" min="1" data-index="${index}"></td><td class="text-center"><button class="btn btn-sm btn-danger btn-eliminar-articulo" data-index="${index}"><i class="bi bi-x-lg"></i></button></td></tr>`);
+            // Tipo de refaccion (por articulo): IDONEO por default, ALTERNATIVO si el tecnico lo indica.
+            const tipo = (articulo.TipoRefaccion || 'IDONEO').toUpperCase();
+            const row = $(`<tr><td class="text-center">${index + 1}</td><td class="text-center">${articulo.CodigoArticulo}</td><td>${articulo.DescripcionArticulo}</td><td class="text-center">${articulo.StockDisponible}</td><td class="text-center"><input type="number" class="form-control form-control-sm text-center cantidad-articulo" value="${articulo.Cantidad}" min="1" data-index="${index}"></td><td class="text-center"><select class="form-select form-select-sm tipo-refaccion-articulo" data-index="${index}" title="Indica si es la refacción idónea o una alternativa"><option value="IDONEO"${tipo !== 'ALTERNATIVO' ? ' selected' : ''}>Idóneo</option><option value="ALTERNATIVO"${tipo === 'ALTERNATIVO' ? ' selected' : ''}>Alternativo</option></select></td><td class="text-center"><button class="btn btn-sm btn-danger btn-eliminar-articulo" data-index="${index}"><i class="bi bi-x-lg"></i></button></td></tr>`);
             tbody.append(row);
         });
         $('.cantidad-articulo').on('change', (e) => { const index = $(e.target).data('index'); this.articulosAgregados[index].Cantidad = parseInt($(e.target).val()) || 1; });
+        $('.tipo-refaccion-articulo').on('change', (e) => { const index = $(e.target).data('index'); this.articulosAgregados[index].TipoRefaccion = $(e.target).val(); });
         $('.btn-eliminar-articulo').on('click', (e) => { this.eliminarArticulo($(e.target).closest('button').data('index')); });
     }
 

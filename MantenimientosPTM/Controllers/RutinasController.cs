@@ -112,9 +112,10 @@ namespace MantenimientosPTM.Controllers
             }
 
             string plantaSanitizada = SanitizarNombreDirectorio(Planta);
-            string ruta = Server.MapPath($"~/Views/Rutinas/{plantaSanitizada}/Rutina_{idEquipo}.cshtml");
+            int idUsado;
+            string ruta = ResolverRutaRutina(plantaSanitizada, idEquipo.Value, null, out idUsado);
 
-            if (System.IO.File.Exists(ruta))
+            if (!string.IsNullOrEmpty(ruta) && System.IO.File.Exists(ruta))
             {
                 string html = System.IO.File.ReadAllText(ruta);
                 html = html.Replace("@{\n    Layout = null;\n}\n\n\n\n\n<meta charset=\"utf-8\">\n\n", string.Empty);
@@ -211,6 +212,133 @@ namespace MantenimientosPTM.Controllers
         private string SanitizarNombreArchivo(string nombre)
         {
             return SanitizarSegmento(nombre, "Default", 100);
+        }
+
+        // ============================================================
+        // RESOLUCIÓN DE LA RUTINA
+        // ============================================================
+
+        /// <summary>
+        /// Consulta las periodicidades de un equipo.
+        /// incluirInactivas = true sirve para el respaldo de rutinas: cuando se
+        /// agrega o cambia una periodicidad, la fila anterior queda inactiva
+        /// (ESTATUS = 0) pero su archivo de rutina sigue existiendo.
+        /// </summary>
+        private List<AccesoDatosEquipos.PeriodicidadEquipoMTTO> ConsultarPeriodicidadesEquipo(int idEquipo, bool incluirInactivas)
+        {
+            var parametros = new Dictionary<string, (object value, ParameterDirection direction, HanaDbType type)>
+            {
+                { "P_IDEQUIPO",          (idEquipo,                        ParameterDirection.Input, HanaDbType.Integer) },
+                { "P_INCLUIR_INACTIVAS", (incluirInactivas ? 1 : 0,        ParameterDirection.Input, HanaDbType.Integer) }
+            };
+
+            var result = Logic.GlobalCommands.ExecuteProcedureHanaAuto(
+                Logic.AD.GCConsultarPeriodicidadesEquipo,
+                parametros
+            );
+
+            // Compatibilidad durante el despliegue: si el SP todavía no tiene el
+            // parámetro P_INCLUIR_INACTIVAS, se reintenta con la firma anterior.
+            if (EsErrorHana(result.JsonResult))
+            {
+                var parametrosCompat = new Dictionary<string, (object value, ParameterDirection direction, HanaDbType type)>
+                {
+                    { "P_IDEQUIPO", (idEquipo, ParameterDirection.Input, HanaDbType.Integer) }
+                };
+
+                result = Logic.GlobalCommands.ExecuteProcedureHanaAuto(
+                    Logic.AD.GCConsultarPeriodicidadesEquipo,
+                    parametrosCompat
+                );
+            }
+
+            if (EsErrorHana(result.JsonResult) ||
+                string.IsNullOrEmpty(result.JsonResult) ||
+                result.JsonResult == "[]")
+            {
+                return new List<AccesoDatosEquipos.PeriodicidadEquipoMTTO>();
+            }
+
+            try
+            {
+                return JsonConvert.DeserializeObject<List<AccesoDatosEquipos.PeriodicidadEquipoMTTO>>(result.JsonResult)
+                       ?? new List<AccesoDatosEquipos.PeriodicidadEquipoMTTO>();
+            }
+            catch
+            {
+                return new List<AccesoDatosEquipos.PeriodicidadEquipoMTTO>();
+            }
+        }
+
+        /// <summary>
+        /// Devuelve la ruta del .cshtml de la rutina del equipo.
+        /// Orden:
+        ///   1) Rutina_{Id_Equipo_Periodicidad}.cshtml  (la periodicidad solicitada)
+        ///   2) Rutina_{Id_Equipo}.cshtml               (legacy por equipo)
+        ///   3) Cualquier otra periodicidad del equipo (activas primero y luego
+        ///      inactivas, la más reciente primero). Evita que al agregar/cambiar
+        ///      una periodicidad la rutina se pierda y se muestre la plantilla default.
+        /// Devuelve null si no hay ninguna y deja en idUsado el ID del archivo encontrado.
+        /// </summary>
+        private string ResolverRutaRutina(string plantaSanitizada, int idEquipo, int? idEquipoPeriodicidad, out int idUsado)
+        {
+            idUsado = 0;
+            string directorio = Server.MapPath($"~/Views/Rutinas/{plantaSanitizada}");
+
+            var candidatos = new List<int>();
+            if (idEquipoPeriodicidad.HasValue && idEquipoPeriodicidad.Value > 0)
+                candidatos.Add(idEquipoPeriodicidad.Value);
+            if (idEquipo > 0 && !candidatos.Contains(idEquipo))
+                candidatos.Add(idEquipo);
+
+            // 1 y 2: sin consultar la BD (camino normal)
+            foreach (var id in candidatos)
+            {
+                string ruta = Path.Combine(directorio, $"Rutina_{id}.cshtml");
+                if (System.IO.File.Exists(ruta))
+                {
+                    idUsado = id;
+                    return ruta;
+                }
+            }
+
+            // 3: respaldo por equipo, SOLO si la periodicidad solicitada reemplazó
+            //    a otra (el equipo quedó con una sola periodicidad activa y la
+            //    anterior está inactiva). Si el equipo tiene varias periodicidades
+            //    activas, la solicitada es nueva y todavía no tiene rutina: se
+            //    muestra la plantilla para que la capturen (no se presta la de otra).
+            try
+            {
+                var periodicidades = ConsultarPeriodicidadesEquipo(idEquipo, true);
+
+                int activas = periodicidades.Count(p => (p.Estatus ?? 0) == 1);
+                bool puedePrestar = !idEquipoPeriodicidad.HasValue || activas <= 1;
+
+                if (puedePrestar)
+                {
+                    foreach (var p in periodicidades
+                                .Where(p => p.Id_Equipo_Periodicidad.HasValue && p.Id_Equipo_Periodicidad.Value > 0)
+                                .OrderByDescending(p => p.Estatus ?? 0)
+                                .ThenByDescending(p => p.Fecha_Creacion ?? DateTime.MinValue))
+                    {
+                        int id = p.Id_Equipo_Periodicidad.Value;
+                        if (candidatos.Contains(id)) continue;
+
+                        string ruta = Path.Combine(directorio, $"Rutina_{id}.cshtml");
+                        if (System.IO.File.Exists(ruta))
+                        {
+                            idUsado = id;
+                            return ruta;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Si la consulta falla se continúa con la plantilla default.
+            }
+
+            return null;
         }
 
         // ============================================================
@@ -400,13 +528,15 @@ namespace MantenimientosPTM.Controllers
                     ? idEquipoPeriodicidad.Value
                     : idEquipo;
 
-                // HTML
-                string rutaHtml = Server.MapPath($"~/Views/Rutinas/{plantaSanitizada}/Rutina_{idParaRutina}.cshtml");
+                // HTML: resuelve la periodicidad solicitada y, si no tiene archivo,
+                // reutiliza otra rutina del mismo equipo (incluye periodicidades inactivas).
+                int idRutinaUsada;
+                string rutaHtml = ResolverRutaRutina(plantaSanitizada, idEquipo, idEquipoPeriodicidad, out idRutinaUsada);
 
                 string html = "<div>No existe rutina</div>";
                 bool usedDefault = false;
 
-                if (System.IO.File.Exists(rutaHtml))
+                if (!string.IsNullOrEmpty(rutaHtml) && System.IO.File.Exists(rutaHtml))
                 {
                     html = System.IO.File.ReadAllText(rutaHtml);
 
@@ -434,8 +564,9 @@ namespace MantenimientosPTM.Controllers
                     }
                 }
 
-                // IMÁGENES
-                string rutaCarpeta = Server.MapPath($"~/ImagenesRutinas/{plantaSanitizada}/Rutina_{idParaRutina}");
+                // IMÁGENES: de la rutina que realmente se mostró
+                int idImagenes = idRutinaUsada > 0 ? idRutinaUsada : idParaRutina;
+                string rutaCarpeta = Server.MapPath($"~/ImagenesRutinas/{plantaSanitizada}/Rutina_{idImagenes}");
                 var imagenes = new System.Collections.Generic.List<string>();
 
                 if (Directory.Exists(rutaCarpeta))
@@ -483,36 +614,8 @@ namespace MantenimientosPTM.Controllers
         {
             try
             {
-                var parametrosConsulta = new Dictionary<string, (object value, ParameterDirection direction, HanaDbType type)>
-                {
-                    { "P_IDEQUIPO", (idEquipo, ParameterDirection.Input, HanaDbType.Integer) }
-                };
-
-                var resultConsulta = Logic.GlobalCommands.ExecuteProcedureHanaAuto(
-                    Logic.AD.GCConsultarPeriodicidadesEquipo,
-                    parametrosConsulta
-                );
-
-                if (EsErrorHana(resultConsulta.JsonResult))
-                {
-                    return Json(new { Status = "ERROR", Message = "No fue posible consultar las periodicidades: " + resultConsulta.JsonResult }, JsonRequestBehavior.AllowGet);
-                }
-
-                List<AccesoDatosEquipos.PeriodicidadEquipoMTTO> periodicidades =
-                    new List<AccesoDatosEquipos.PeriodicidadEquipoMTTO>();
-
-                if (!string.IsNullOrEmpty(resultConsulta.JsonResult) && resultConsulta.JsonResult != "[]")
-                {
-                    try
-                    {
-                        periodicidades = JsonConvert.DeserializeObject<List<AccesoDatosEquipos.PeriodicidadEquipoMTTO>>(resultConsulta.JsonResult)
-                                          ?? new List<AccesoDatosEquipos.PeriodicidadEquipoMTTO>();
-                    }
-                    catch
-                    {
-                        periodicidades = new List<AccesoDatosEquipos.PeriodicidadEquipoMTTO>();
-                    }
-                }
+                // Solo activas: es lo que debe ver el modal de equipos.
+                var periodicidades = ConsultarPeriodicidadesEquipo(idEquipo, false);
 
                 return Json(new { Status = "OK", Periodicidades = periodicidades }, JsonRequestBehavior.AllowGet);
             }

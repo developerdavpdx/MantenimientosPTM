@@ -121,6 +121,17 @@ Cuando el usuario diga **"Actualiza el contexto por favor"** (o "cierra la sesi�
 - Si se pierde `sessionStorage` (pestaña nueva, restauración del navegador, logout), el guard de `Global.js:3090` redirige a la raíz (`/Login/Login`).
 - **`/Login/Ended` significa "licencia vencida"** (`appSettings["FechaVencimiento"]`), **no** sesión expirada. No confundir ambos casos.
 
+### Rutinas de equipo
+- La rutina se guarda como archivo `.cshtml` en `Views/Rutinas/{planta}/` y **pertenece a una periodicidad**: `Rutina_<ID_EQUIPO_PERIODICIDAD>.cshtml`. Un mismo equipo puede tener rutinas distintas por periodicidad.
+- Al abrir la rutina, el portal resuelve en este orden:
+  1. archivo de la **periodicidad solicitada**;
+  2. `Rutina_<ID_EQUIPO>.cshtml` (legacy por equipo);
+  3. **solo si el equipo quedó con una sola periodicidad activa** (se reemplazó la anterior), reutiliza la rutina de una periodicidad **inactiva** del mismo equipo;
+  4. plantilla `Default`.
+- Si el equipo tiene **varias periodicidades activas**, la solicitada se considera **nueva**: se muestra la plantilla (y el aviso *"No se encontró rutina asignada…"*) para que la capturen; **no** se presta la de otra periodicidad.
+- Guardar desde el modal crea/actualiza el archivo de la periodicidad seleccionada; desde ese momento es independiente de las demás.
+- Requiere `SpPdxMTTOConsultarPeriodicidadesXEquipo` con el parámetro `P_INCLUIR_INACTIVAS`.
+
 ### Mantenimientos Preventivos
 - **Generar Órdenes** crea la OT directamente en **Liberado (2)**; **no** existe un paso manual de liberación.
 - El **técnico se autoasigna**; la sección "Asignar Técnicos" está oculta para el Administrador (así está diseñado).
@@ -148,6 +159,11 @@ Cuando el usuario diga **"Actualiza el contexto por favor"** (o "cierra la sesi�
 - **Etiqueta de estatus (listado y carátula deben coincidir):** el listado y el modal muestran el **estado derivado**: con `ESTATUS = 4` y `OrdenTrabajoFinalizada = 'NO'` (falta la firma del supervisor) se muestra **"En proceso de firmas (falta supervisor)"**; **"Cerrado"** solo con las 2 firmas completas. El botón de la carátula viaja con `data-ordenfinalizada`.
 
 ### Refacciones desde la OT (Preventivos y Correctivos)
+- **Tipo de refacción (IDONEO / ALTERNATIVO):** al solicitar refacciones el técnico indica, **por artículo**, si es la refacción idónea (default) o una alternativa. El valor vive en `PdxMTTOMPSolicitudRefacciones.TIPO_REFACCION` y se captura desde el `<select>` de la tabla de artículos del modal (componente compartido `GestionArticulosCustom`).
+  - Se muestra en el **vale de salida de Almacén** (columna *Tipo*) y en el **Historial de Refacciones de la OT**.
+  - **Almacén puede cambiarlo** desde **"Cambiar refacción"**; el cambio se registra en `PdxMTTOBitacoraSolicitudesRefacciones` (`TIPO_ANTERIOR` / `TIPO_NUEVO`, acción `CAMBIO`) y se exporta en la hoja *Bitácora de cambios* del backorder.
+  - Viaja a SAP **a nivel línea** del documento de salida (`InventoryGenExits`) en el UDF configurado en `appSettings["SapUdfTipoRefaccion"]`. En TEST_JUNIO_2026 el campo es **`U_PDX_CLASITEM`** (Título `PDX_CLASITEM`, valores `IDONEO` / `ALTERNATIVO`). Si la llave no existe o está vacía, **no se envía** (para no romper salidas en compañías donde el UDF aún no está dado de alta).
+  - El Excel del backorder lo muestra en *Detalle por OT* (columna *Tipo*) y cuenta *Idoneos* / *Alternativos* en *Backorder por artículo*.
 - En el modal **"Refacciones de la Orden de Trabajo"** las acciones **Autorizar**, **Rechazar** y **Cerrar solicitud** ya **no cierran el modal**: el botón de la fila cambia de estado (`Autorizada` / `Rechazada` / `Cerrada`) y se puede seguir con las demás refacciones de la misma OT. El usuario cierra con el botón **Cerrar**.
 - Antes cada acción cerraba el modal a los 2 s (había que volver a abrirlo desde el listado por cada refacción).
 - La autorización no toca la sesión: `POST /Almacen/AutorizarRefaccion` responde JSON y solo dispara el aviso SignalR a los demás roles.

@@ -3372,7 +3372,7 @@ class MantenimientoManager {
                             // Si el servidor devolvió Message junto con OK (por ejemplo uso de plantilla por defecto), mostrar alerta
                             if (response.Message) {
                                 try {
-                                    AlertManager.mostrar(response.Message, 'info');
+                                    AlertManager.mostrar(response.Message, 'warning');
                                 } catch (err) {
                                     // Fallback: insertar alerta dentro del contenedor si AlertManager no está disponible
                                     $c.prepend(`<div class="alert alert-danger">${response.Message}</div>`);

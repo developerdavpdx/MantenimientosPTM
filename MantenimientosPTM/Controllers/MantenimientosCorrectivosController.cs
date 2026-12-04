@@ -899,7 +899,11 @@ namespace MantenimientosPTM.Controllers
                         Estatus = RequestData.Estatus,
                         IdMantenimiento = RequestData.IdMantenimiento,
                         Planta = RequestData.Planta,
-                        Tipo = "2"
+                        Tipo = "2",
+                        // IDONEO / ALTERNATIVO: solo se aceptan esos dos valores.
+                        TipoRefaccion = (articulo.TipoRefaccion ?? string.Empty).Trim().ToUpper() == "ALTERNATIVO"
+                            ? "ALTERNATIVO"
+                            : "IDONEO"
                     };
 
                     // Convertir modelo a parámetros HANA

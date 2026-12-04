@@ -1070,7 +1070,25 @@ namespace MantenimientosPTM.Controllers
                 }
 
                 // Convertir modelo a parámetros HANA
-                var parameters = Logic.GlobalCommands.ConvertToHanaParameters(RequestData, true, null);
+                // Se arma el diccionario de forma explícita para poder enviar
+                // P_TIPO_REFACCION (IDONEO / ALTERNATIVO) por separado del resto.
+                string pOrdTrabajo = string.IsNullOrWhiteSpace(RequestData.OrdenTrabajo) ? null : RequestData.OrdenTrabajo.Trim();
+                string pRefaccion = string.IsNullOrWhiteSpace(RequestData.RefaccionSolicitada) ? null : RequestData.RefaccionSolicitada.Trim();
+                string pCantidad = string.IsNullOrWhiteSpace(RequestData.Cantidad) ? null : RequestData.Cantidad.Trim();
+                string pEstatus = string.IsNullOrWhiteSpace(RequestData.Estatus) ? null : RequestData.Estatus.Trim();
+                string pUsuarioAtiende = string.IsNullOrWhiteSpace(RequestData.UsuarioAtiende) ? null : RequestData.UsuarioAtiende.Trim();
+                string pTipoRefaccion = string.IsNullOrWhiteSpace(RequestData.TipoRefaccion) ? null : RequestData.TipoRefaccion.Trim().ToUpper();
+                var parameters = new Dictionary<string, (object value, ParameterDirection direction, HanaDbType type)>
+                {
+                    { "P_IDSOLICITUD",          (RequestData.IdSolicitud, ParameterDirection.Input, HanaDbType.NVarChar) },
+                    { "P_ORDENTRABAJO",         (pOrdTrabajo, ParameterDirection.Input, HanaDbType.NVarChar) },
+                    { "P_REFACCIONSOLICITADA",  (pRefaccion, ParameterDirection.Input, HanaDbType.NVarChar) },
+                    { "P_CANTIDAD",             (pCantidad, ParameterDirection.Input, HanaDbType.NVarChar) },
+                    { "P_ESTATUS",              (pEstatus, ParameterDirection.Input, HanaDbType.NVarChar) },
+                    { "P_USUARIOATIENDE",       (pUsuarioAtiende, ParameterDirection.Input, HanaDbType.NVarChar) },
+                    { "P_ACEPTADAMANTENIMIENTO", (null, ParameterDirection.Input, HanaDbType.Boolean) },
+                    { "P_TIPO_REFACCION",       (pTipoRefaccion, ParameterDirection.Input, HanaDbType.NVarChar) }
+                };
 
                 // Ejecutar stored procedure para insertar artículo
                 var resultHana = Logic.GlobalCommands.ExecuteProcedureHanaAuto(Logic.AD.GCActualizaSolicitudRefaccion, parameters);
@@ -1991,7 +2009,9 @@ namespace MantenimientosPTM.Controllers
                             Estatus = 1,
                             IdMantenimiento = payload.IdMantenimiento,
                             Planta = payload.Planta.ToString(),
-                            Tipo = "3"
+                            Tipo = "3",
+                            // La refaccion que agrega almacen nace como IDONEA.
+                            TipoRefaccion = "IDONEO"
                         };
 
                         // Convertir modelo a parámetros HANA
