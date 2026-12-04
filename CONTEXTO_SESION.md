@@ -1,6 +1,6 @@
-# Contexto de sesión — MantenimientosPTM
+﻿# Contexto de sesión — MantenimientosPTM
 
-**Fecha:** 04/12/2026 (última sesión: 04/12/2026, ver sección 60)  
+**Fecha:** 04/12/2026 (última sesión: 04/12/2026, ver sección 61)  
 **Repositorio:** `C:\Paradox\DEVELOPMENT\MantenimientosPTM`
 
 ---
@@ -3077,3 +3077,46 @@ En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo 
    - paquete del backorder: tabla `PdxMTTOBitacoraSolicitudesRefacciones` + 2 SP con historial + 2 SP del reporte (03/12).
    Los scripts actuales estan calificados a `TEST_JUNIO_2026`/`PTM_2022_FINAL` y usan `ALTER PROCEDURE`; para DBADMIN hay que adaptarlos a `CREATE OR REPLACE` y schema `DBADMIN`. Mientras tanto, el `Web.config` local sigue apuntando a DBADMIN (no corre sin el trial).
 5. **Commits sin subir:** `c5d352b`, `3c533f7`, `b988575`, `3e5c25e`, `8277b50`, `330e72e`, `fbab132`, `36a2d78`, `c2adae6`, `db7c974`, `3865aed`, `94f208e`, `f8a436e`, `bfff978`, `273f578`, `4b47b97`, `08e27f9`, `6fc122c`, `ba49af0`, `555e82a`, `f90dc37`, `2b296d9` y este cierre.
+---
+
+## 61. Sesion 04/12/2026 (segunda parte) - Tipo de refaccion IDONEO/ALTERNATIVO y respaldo de rutinas
+
+### A. Tipo de refaccion (IDONEO / ALTERNATIVO) por articulo
+
+- **Captura:** el tecnico elige, por articulo, en el modal "Solicitar Refaccion" de Preventivos y Correctivos (componente compartido `GestionArticulosCustom` en `Global.js`). Default `IDONEO`.
+- **BD:** `PdxMTTOMPSolicitudRefacciones.TIPO_REFACCION` (NVARCHAR(20), default 'IDONEO') y `PdxMTTOBitacoraSolicitudesRefacciones.TIPO_ANTERIOR` / `TIPO_NUEVO`.
+  - Columna + 6 SP: `InsertarSolicitudRefaccion`, `ActualizarSolicitudRefaccion`, `ConsultaArticulosPorOT`, `GetArticuloSalidaM`, `RptBackorderRefacciones`, `RptBitacoraRefacciones`.
+  - **TEST_JUNIO_2026:** aplicado y validado. Script en `APLICADOS/TEST_JUNIO_2026/ALMACEN/20261204_REFACCIONES_TIPO_IDONEO_ALTERNATIVO_TEST_JUNIO_2026.sql`. Export de ONPREMISE actualizado.
+  - **PTM_2022_FINAL: PENDIENTE (URGENTE).** El sitio de produccion ya tiene el codigo que manda `TipoRefaccion`; mientras no se aplique `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261204_REFACCIONES_TIPO_IDONEO_ALTERNATIVO_PTM_2022_FINAL.sql`, "Solicitar Refaccion" falla en produccion.
+  - **DBADMIN:** pendiente (trial offline).
+- **Pantallas:** vale de Almacen (columna Tipo), Historial de Refacciones de la OT, bitacora de cambios y Excel del backorder (Tipo en Detalle; Idoneos/Alternativos por articulo; Tipo anterior/nuevo en Bitacora).
+- **Almacen** puede cambiarlo desde "Cambiar refaccion" (registra accion `CAMBIO`).
+- **SAP:** UDF de linea configurable con `appSettings["SapUdfTipoRefaccion"]`. En TEST se configuro `U_PDX_CLASITEM` (Titulo `PDX_CLASITEM`, valores IDONEO/ALTERNATIVO). Si la llave no existe o esta vacia, **no se envia**. **PROD aun no tiene el UDF ni la llave.**
+- **Validado:** salida de OTMP-010 en TEST => DocNum **10237010** (DocEntry 131329), 2 lineas, UDF confirmado en SAP; solicitudes Atendidas y OTMP-010 de vuelta a Liberado (2).
+
+### B. Rutinas: respaldo cuando la periodicidad no tiene archivo
+
+- **Problema:** la rutina se guarda por `ID_EQUIPO_PERIODICIDAD` (`Rutina_<id>.cshtml`); al cambiar la periodicidad, la fila vieja queda inactiva y la nueva no tiene archivo => plantilla default.
+- **BD:** `SpPdxMTTOConsultarPeriodicidadesXEquipo` con `P_INCLUIR_INACTIVAS INTEGER DEFAULT 0` y devuelve `ESTATUS`. **Aplicado y validado en TEST y PTM**; scripts en `APLICADOS/{TEST_JUNIO_2026,PTM_2022_FINAL}/EQUIPOS/`; export de ONPREMISE actualizado en ambos. DBADMIN pendiente (`PENDIENTES/DBADMIN/EQUIPOS/`).
+- **Codigo:** `RutinasController.ResolverRutaRutina`: (1) periodicidad solicitada, (2) `Rutina_<equipo>`, (3) rutina de una periodicidad **inactiva** solo si el equipo quedo con **una sola activa** (reemplazo), (4) `Default`. Si hay varias activas, la nueva muestra plantilla + aviso (warning).
+- **Validado en portal PROD:** 426 (Sierra 8) mensual -> 17 actividades (respaldo de la 386); 421 (Extrusor 8) trimestral -> 25; mensual -> plantilla (rutina no cargada).
+- **Nota:** 426 = "Sierra 8" y 421 = "Extrusor 8" (planta 2, LINEA 8 PVC).
+
+### C. Herramientas de despliegue
+
+- `deploy/build-kit.ps1`: arma `dist/deploy-kit_<ENV>_<version>.zip` con carpeta fija `kit_TEST` / `kit_PROD`, `desplegar.ps1`, `desplegar.bat`, `simular.bat`, `app_offline.htm` y el sitio. En PROD el lanzador apunta a PROD.
+- `deploy/kit/desplegar.bat` (auto-eleva UAC y publica) y `deploy/kit/simular.bat` (solo simula). Probados: simular 0 archivos; desplegar 2,340 archivos.
+- Kits de la sesion: `20261204_1500` (rutinas), `20261204_1530` (regla de respaldo), `20261204_1610` (UDF configurable + aviso warning; solo TEST).
+
+### D. Pruebas y datos
+
+- Preventivos (OTMP-010) y Correctivos (OTMC-010) con articulos IDONEO/ALTERNATIVO; vale, historial, cambio de tipo por almacen, bitacora y Excel validados.
+- Datos de prueba en TEST: solicitudes **156** (CINTA CANELA, IDONEO) y **157** (CINTA DE AISLAR, ALTERNATIVO) con salida **10237010**; **158** (OTMC-010, ALTERNATIVO) pendiente. OTMP-010 quedo en Liberado (2); OTMC-010 en 3.
+- `SQL_MIGRACION/SEEDS/TEST_JUNIO_2026/CLEANUP_PRUEBA_TIPO_REFACCION.sql` ya no aplica tal cual (hay movimientos y documento SAP). Acordado con el usuario: dejar los datos.
+
+### E. Pendientes
+
+1. **URGENTE - PTM:** aplicar `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261204_REFACCIONES_TIPO_IDONEO_ALTERNATIVO_PTM_2022_FINAL.sql` (el sitio PROD ya trae el codigo).
+2. **PROD UDF:** dar de alta `PDX_CLASITEM` en la compania de produccion, agregar `<add key="SapUdfTipoRefaccion" value="U_PDX_CLASITEM" />` al Web.config de Release y publicar el kit `20261204_1610`.
+3. **DBADMIN:** todo lo posterior al 27/11 + el SP de periodicidades + el paquete del tipo de refaccion (adaptar a `CREATE OR REPLACE`).
+4. **Commit/push:** commits locales sin push (no autorizado).

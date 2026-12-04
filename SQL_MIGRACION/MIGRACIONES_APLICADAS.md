@@ -367,3 +367,12 @@ Motivo: contienen versiones anteriores del SP de rango. La versión vigente est�
 ## Tareas menores abiertas
 
 - **Borrar las temporales del saneo en `PTM_2022_FINAL`** (`TMP_SANEO_*_20261124` x16) cuando ya no se necesiten para comparar. **Conservar** `TMP_BAK_SANEO_{PVC,PEAD,CORR,INY}_20261124` (respaldo del mes) unas semanas. Acordado con el usuario: se borran el 25/11/2026 o despues.
+## 2026-12-04 - Rutinas: respaldo por equipo cuando la periodicidad no tiene archivo
+
+- **Problema:** la rutina se guarda por `ID_EQUIPO_PERIODICIDAD` (`Rutina_<id>.cshtml`). Al agregar o cambiar una periodicidad, la fila anterior queda inactiva (`ESTATUS = 0`) y la nueva no tiene archivo, por lo que el portal mostraba la plantilla default ("No se encontró rutina asignada..."). Casos reales en PROD: equipo **426** (Sierra 8, mensual 1652; rutina en 386 inactiva) y equipo **421** (Extrusor 8, mensual 1650; rutina en 375).
+- **BD:** `SpPdxMTTOConsultarPeriodicidadesXEquipo` con nuevo parámetro `P_INCLUIR_INACTIVAS INTEGER DEFAULT 0` y devuelve `ESTATUS`.
+  - **Aplicado** en `TEST_JUNIO_2026` y `PTM_2022_FINAL` (2026-12-04). Export de ONPREMISE actualizado en ambos esquemas.
+  - **DBADMIN pendiente** (trial offline): `PENDIENTES/DBADMIN/EQUIPOS/20261204_PERIODICIDADES_INCLUIR_INACTIVAS_DBADMIN.sql`.
+- **Código:** `RutinasController.ResolverRutaRutina` con orden: (1) periodicidad solicitada, (2) `Rutina_<equipo>`, (3) **respaldo desde una periodicidad inactiva** del equipo (solo si el equipo quedó con una sola periodicidad activa, es decir, hubo reemplazo), (4) plantilla Default. Si el equipo tiene **varias periodicidades activas**, la solicitada se considera nueva y se muestra la plantilla para que la capturen. Se usa en `Default` y `ObtenerRutinaCompleta`; las imágenes siguen la rutina mostrada; `ObtenerPeriodicidadesEquipo` sigue devolviendo solo activas; incluye reintento de compatibilidad si el SP aún no tiene el parámetro.
+- **Publicado y validado:** TEST (`:8081`) y PROD (`:8083`) con el kit `20261204_1500`. En portal: 426 mensual muestra 17 actividades; 421 mensual muestra 25; sin aviso de plantilla default.
+- **Scripts aplicados:** `APLICADOS/TEST_JUNIO_2026/EQUIPOS/20261204_PERIODICIDADES_INCLUIR_INACTIVAS_TEST_JUNIO_2026.sql` y `APLICADOS/PTM_2022_FINAL/EQUIPOS/20261204_PERIODICIDADES_INCLUIR_INACTIVAS_PTM_2022_FINAL.sql`.
