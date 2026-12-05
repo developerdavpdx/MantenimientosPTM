@@ -588,7 +588,7 @@ class MantenimientosCorrectivosApp {
                                 <td>${escapeHtml(item.NOMBRE_ARTICULO || '')}</td>
                                 <td class="text-center">${escapeHtml(item.CANTIDAD || 0)}</td>
                                 <td class="text-center">${escapeHtml(item.NIVEL_URGENCIA || '')}</td>
-                                <td class="text-center">${tipoBadge}</td>
+                                <td class="text-center tipo-refaccion-col">${tipoBadge}</td>
                                 <td class="text-center">
                                     <span class="badge ${classBadge}">${escapeHtml(textoEstatus)}</span>
                                 </td>

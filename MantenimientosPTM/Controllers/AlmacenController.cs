@@ -1086,9 +1086,13 @@ namespace MantenimientosPTM.Controllers
                     { "P_CANTIDAD",             (pCantidad, ParameterDirection.Input, HanaDbType.NVarChar) },
                     { "P_ESTATUS",              (pEstatus, ParameterDirection.Input, HanaDbType.NVarChar) },
                     { "P_USUARIOATIENDE",       (pUsuarioAtiende, ParameterDirection.Input, HanaDbType.NVarChar) },
-                    { "P_ACEPTADAMANTENIMIENTO", (null, ParameterDirection.Input, HanaDbType.Boolean) },
-                    { "P_TIPO_REFACCION",       (pTipoRefaccion, ParameterDirection.Input, HanaDbType.NVarChar) }
+                    { "P_ACEPTADAMANTENIMIENTO", (null, ParameterDirection.Input, HanaDbType.Boolean) }
                 };
+                // El parametro del tipo de refaccion solo se manda si la bandera esta encendida.
+                if (GlobalCommands.TipoRefaccionHabilitado())
+                {
+                    parameters.Add("P_TIPO_REFACCION", (pTipoRefaccion, ParameterDirection.Input, HanaDbType.NVarChar));
+                }
 
                 // Ejecutar stored procedure para insertar artículo
                 var resultHana = Logic.GlobalCommands.ExecuteProcedureHanaAuto(Logic.AD.GCActualizaSolicitudRefaccion, parameters);
@@ -2016,6 +2020,9 @@ namespace MantenimientosPTM.Controllers
 
                         // Convertir modelo a parámetros HANA
                         var param = Logic.GlobalCommands.ConvertToHanaParameters(solicitudIndividual, false, null);
+                        // Si la bandera esta apagada se envia la firma anterior del SP.
+                        if (!GlobalCommands.TipoRefaccionHabilitado())
+                            param.Remove("TipoRefaccion");
                         // Ejecutar stored procedure para insertar artículo
                         var resultInsertHana = Logic.GlobalCommands.ExecuteProcedureHanaAuto(Logic.AD.GCInsertarSolicitudRefaccion, param);
                     }

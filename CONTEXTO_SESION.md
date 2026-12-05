@@ -1,6 +1,6 @@
 ﻿# Contexto de sesión — MantenimientosPTM
 
-**Fecha:** 04/12/2026 (última sesión: 05/12/2026, ver sección 62)  
+**Fecha:** 04/12/2026 (última sesión: 05/12/2026, ver sección 63)  
 **Repositorio:** `C:\Paradox\DEVELOPMENT\MantenimientosPTM`
 
 ---
@@ -3130,3 +3130,16 @@ En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo 
 - **Validado localmente (IIS Express):** con `Database=DBADMIN` => `SelloPruebas.png`; con `Database=PTM_2022_FINAL` => `SelloProduccion.png` (HTTP 200 en ambos).
 - **Kits:** `20261205_0915` (TEST y PROD). **Pendiente publicarlos** en ambos sitios para corregir PROD.
 - **Nota:** el sello depende del `Web.config` del servidor (no se publica): TEST debe apuntar a `TEST_JUNIO_2026` y PROD a `PTM_2022_FINAL`.
+---
+
+## 63. Sesion 05/12/2026 - Bandera para apagar el tipo de refaccion en PROD (urgente)
+
+- **Contexto:** al publicar en PROD los kits de rutinas (`1500`/`1530`) se fue tambien el codigo del tipo de refaccion, pero PTM no tenia la columna ni los SP. Efecto: la columna se veia y `Solicitar Refaccion`, `Cambiar refaccion` y `No surtir` fallaban.
+- **Fix (bandera):** `appSettings["TipoRefaccionHabilitado"]`. Apagada por default (si no existe o no vale `SI`/`1`/`TRUE`):
+  - Front: `body.sin-tipo-refaccion` + clase `tipo-refaccion-col` ocultan la columna; `window.TIPO_REFACCION_HABILITADO=false` evita las columnas en el Excel.
+  - Controllers: no envian `TipoRefaccion` (Preventivos, Correctivos y Almacen) y `ActualizarRefaccionOT` no agrega `P_TIPO_REFACCION` (queda la firma anterior del SP).
+- **TEST:** agregar `<add key="TipoRefaccionHabilitado" value="SI" />` al Web.config (si no, la funcion se oculta tambien ahi).
+- **PROD:** dejar la llave ausente => funcion oculta y compatible con el SP viejo.
+- **Validado local (IIS Express):** sin llave el body sale con `sin-tipo-refaccion` y la bandera en `false`; con `SI` sale normal y en `true` (HTTP 200 en ambos).
+- **Kits:** `20261205_1000` (TEST y PROD).
+- **Pendiente:** cuando se apruebe en PROD, aplicar el SQL de PTM y agregar `TipoRefaccionHabilitado=SI` y `SapUdfTipoRefaccion=U_PDX_CLASITEM` al Web.config de Release.

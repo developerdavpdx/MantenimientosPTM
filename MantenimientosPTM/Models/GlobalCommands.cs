@@ -31,6 +31,20 @@ namespace MantenimientosPTM
             return baseDatos.IndexOf("PTM_2022_FINAL", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
+        /// <summary>
+        /// Bandera del tipo de refaccion (IDONEO / ALTERNATIVO). Se enciende con
+        /// appSettings["TipoRefaccionHabilitado"] = "SI". Si la llave no existe
+        /// queda APAGADA: no se muestra la columna y no se manda el parametro a los SP
+        /// (necesario en ambientes donde la columna/SP todavia no existen).
+        /// </summary>
+        public static bool TipoRefaccionHabilitado()
+        {
+            var valor = ConfigurationManager.AppSettings["TipoRefaccionHabilitado"] ?? string.Empty;
+            return valor.Equals("SI", StringComparison.OrdinalIgnoreCase)
+                || valor.Equals("1", StringComparison.OrdinalIgnoreCase)
+                || valor.Equals("TRUE", StringComparison.OrdinalIgnoreCase);
+        }
+
         public class HanaProcedureResult
         {
             public string JsonResult { get; set; } = string.Empty; // Datos devueltos por SELECT

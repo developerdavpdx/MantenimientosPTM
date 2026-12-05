@@ -969,6 +969,11 @@ namespace MantenimientosPTM.Controllers
                         .Where(p => !excludedParams.Contains(p.Key))
                         .ToDictionary(p => p.Key, p => p.Value);
 
+                    // Si la bandera esta apagada se envia la firma anterior del SP
+                    // (ambientes sin la columna TIPO_REFACCION).
+                    if (!GlobalCommands.TipoRefaccionHabilitado())
+                        parameters.Remove("TipoRefaccion");
+
                     // Ejecutar stored procedure para insertar artículo
                     var resultHana = Logic.GlobalCommands.ExecuteProcedureHanaAuto(Logic.AD.GCInsertarSolicitudRefaccion, parameters);
 

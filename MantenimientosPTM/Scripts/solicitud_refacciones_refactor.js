@@ -2184,7 +2184,7 @@ class SolicitudManager {
                         <i class="bi bi-exclamation-triangle-fill me-1"></i>${urgenciaText}
                     </span>
                 </td>
-                <td class="text-center align-middle">
+                <td class="text-center align-middle tipo-refaccion-col">
                     <span class="badge ${tipoRefaccionBadge.className}">
                         <i class="bi bi-tags-fill me-1"></i>${tipoRefaccionBadge.texto}
                     </span>
@@ -4708,10 +4708,12 @@ class ExcelExporterBackorder {
             { h: 'No surtidas', w: 12 },
             { h: 'Faltante', w: 12 },
             { h: '% Surtido neto', w: 13 },
-            { h: 'Estado', w: 15 },
-            { h: 'Idoneos', w: 10 },
-            { h: 'Alternativos', w: 12 }
+            { h: 'Estado', w: 15 }
         ];
+        const tipoOnArticulo = window.TIPO_REFACCION_HABILITADO === true;
+        if (tipoOnArticulo) {
+            cols.push({ h: 'Idoneos', w: 10 }, { h: 'Alternativos', w: 12 });
+        }
         cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.w; });
 
         this._tituloHoja(ws, 'BACKORDER POR ARTICULO', subtitulo, cols.length);
@@ -4743,9 +4745,11 @@ class ExcelExporterBackorder {
             const valores = [
                 a.itemCode, a.itemName, a.umi, a.numOts,
                 a.inicial, a.solicitado, a.entregado, a.devuelto, a.pendiente,
-                a.noSurtidasPiezas, a.faltante, pct, info.texto,
-                a.idoneos, a.alternativos
+                a.noSurtidasPiezas, a.faltante, pct, info.texto
             ];
+            if (tipoOnArticulo) {
+                valores.push(a.idoneos, a.alternativos);
+            }
 
             valores.forEach((v, i) => {
                 const cell = row.getCell(i + 1);
@@ -4793,10 +4797,13 @@ class ExcelExporterBackorder {
         }, { solicitado: 0, inicial: 0, entregado: 0, devuelto: 0, pendiente: 0, noSurtidasPiezas: 0, faltante: 0, ots: 0, idoneos: 0, alternativos: 0 });
 
         const filaTot = fila;
-        ['TOTAL', '', '', tot.ots, tot.inicial, tot.solicitado, tot.entregado, tot.devuelto, tot.pendiente,
+        const totales = ['TOTAL', '', '', tot.ots, tot.inicial, tot.solicitado, tot.entregado, tot.devuelto, tot.pendiente,
             tot.noSurtidasPiezas, tot.faltante,
-            tot.solicitado > 0 ? ((tot.entregado - tot.devuelto) / tot.solicitado) : 0, '',
-            tot.idoneos, tot.alternativos]
+            tot.solicitado > 0 ? ((tot.entregado - tot.devuelto) / tot.solicitado) : 0, ''];
+        if (tipoOnArticulo) {
+            totales.push(tot.idoneos, tot.alternativos);
+        }
+        totales
             .forEach((v, i) => {
                 const cell = ws.getRow(filaTot).getCell(i + 1);
                 cell.value = v === '' ? null : v;
@@ -4861,9 +4868,10 @@ class ExcelExporterBackorder {
             { h: 'Entrega devolucion', w: 30 },
             { h: 'Folios SAP', w: 22 },
             { h: 'Aprob. mtto.', w: 9 },
-            { h: 'Rechazo devolucion', w: 26 },
-            { h: 'Tipo', w: 13 }
+            { h: 'Rechazo devolucion', w: 26 }
         ];
+        const tipoOnDetalle = window.TIPO_REFACCION_HABILITADO === true;
+        if (tipoOnDetalle) cols.push({ h: 'Tipo', w: 13 });
         cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.w; });
 
         this._tituloHoja(ws, 'DETALLE POR ORDEN DE TRABAJO', subtitulo, cols.length);
@@ -4916,9 +4924,11 @@ class ExcelExporterBackorder {
                 l.entregaDevolucion,
                 l.folios,
                 (l.aprobacion || '—'),
-                l.motivoRechazo,
-                (l.tipo === 'ALTERNATIVO' ? 'Alternativo' : 'Idóneo')
+                l.motivoRechazo
             ];
+            if (tipoOnDetalle) {
+                valores.push(l.tipo === 'ALTERNATIVO' ? 'Alternativo' : 'Idóneo');
+            }
 
             valores.forEach((v, i) => {
                 const n = i + 1;
@@ -4992,10 +5002,12 @@ class ExcelExporterBackorder {
             { h: 'Estatus anterior', w: 14 },
             { h: 'Estatus nuevo', w: 14 },
             { h: 'Origen', w: 10 },
-            { h: 'Comentarios', w: 40 },
-            { h: 'Tipo anterior', w: 13 },
-            { h: 'Tipo nuevo', w: 13 }
+            { h: 'Comentarios', w: 40 }
         ];
+        const tipoOnBitacora = window.TIPO_REFACCION_HABILITADO === true;
+        if (tipoOnBitacora) {
+            cols.push({ h: 'Tipo anterior', w: 13 }, { h: 'Tipo nuevo', w: 13 });
+        }
         cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.w; });
 
         this._tituloHoja(ws, 'BITACORA DE CAMBIOS DE LA SOLICITUD', subtitulo, cols.length);
@@ -5033,10 +5045,11 @@ class ExcelExporterBackorder {
                 b.ESTATUS_ANTERIOR || '',
                 b.ESTATUS_NUEVO || '',
                 b.ORIGEN || '',
-                b.COMENTARIOS || '',
-                b.TIPO_ANTERIOR || '',
-                b.TIPO_NUEVO || ''
+                b.COMENTARIOS || ''
             ];
+            if (tipoOnBitacora) {
+                valores.push(b.TIPO_ANTERIOR || '', b.TIPO_NUEVO || '');
+            }
 
             valores.forEach((v, i) => {
                 const n = i + 1;

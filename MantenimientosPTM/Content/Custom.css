@@ -1108,3 +1108,7 @@ footer {
     white-space: nowrap;
     margin: 1px;
 }
+
+/* Oculta la columna Tipo de refaccion cuando la bandera esta apagada (PROD sin el UDF) */
+body.sin-tipo-refaccion .tipo-refaccion-col { display: none !important; }
+

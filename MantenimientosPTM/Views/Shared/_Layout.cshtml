@@ -94,6 +94,9 @@
     <!-- SweetAlert2 -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
+    <!-- Bandera del tipo de refaccion (IDONEO / ALTERNATIVO) para el front -->
+    <script>window.TIPO_REFACCION_HABILITADO = @(MantenimientosPTM.GlobalCommands.TipoRefaccionHabilitado() ? "true" : "false");</script>
+
     <script src="~/Scripts/Global.js?v=@System.IO.File.GetLastWriteTime(HttpContext.Current.Server.MapPath("~/Scripts/Global.js")).Ticks"></script>
     <script src="~/Scripts/bootstrap.bundle.min.js"></script>
     <script src="~/Scripts/popper.min.js"></script>
@@ -122,7 +125,7 @@
 </head>
 
 <!-- Body of dashboard - inside is all content-->
-<body class="bg-body-tertiary" data-require-auth="true">
+<body class="bg-body-tertiary @(MantenimientosPTM.GlobalCommands.TipoRefaccionHabilitado() ? "" : "sin-tipo-refaccion")" data-require-auth="true">
 
     <!-- SVG images -->
     <svg xmlns="http://www.w3.org/2000/svg" class="d-none">
