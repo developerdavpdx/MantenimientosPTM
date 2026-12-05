@@ -20,6 +20,17 @@ namespace MantenimientosPTM
     {
         #region global
 
+        /// <summary>
+        /// Indica si el sitio apunta a la base de produccion (PTM_2022_FINAL).
+        /// Se usa para mostrar el sello correcto en el Login y para validar el
+        /// despliegue (TEST/DBADMIN muestran el sello de pruebas).
+        /// </summary>
+        public static bool EsAmbienteProduccion()
+        {
+            var baseDatos = ConfigurationManager.AppSettings["Database"] ?? string.Empty;
+            return baseDatos.IndexOf("PTM_2022_FINAL", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         public class HanaProcedureResult
         {
             public string JsonResult { get; set; } = string.Empty; // Datos devueltos por SELECT

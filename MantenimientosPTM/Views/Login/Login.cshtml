@@ -1,5 +1,9 @@
-﻿@{ 
+﻿@{
     Layout = null;
+    // Sello de ambiente: se deriva de appSettings["Database"] en el controlador.
+    bool esProduccion = ViewBag.EsProduccion == true;
+    string selloImagen = esProduccion ? "SelloProduccion.png" : "SelloPruebas.png";
+    string selloAlt = esProduccion ? "Sello de ambiente de producción" : "Sello de ambiente de pruebas";
 }
 
 <!DOCTYPE html>
@@ -73,7 +77,7 @@
 
                         <!-- Sello de ambiente (pruebas / productivo) -->
                         <div class="seal-container">
-                            <img class="seal-img" src="~/Content/Images/SelloPruebas.png" alt="Sello de ambiente de pruebas" />
+                            <img class="seal-img" src="@Url.Content("~/Content/Images/" + selloImagen)" alt="@selloAlt" />
                         </div>
                     </div>
 

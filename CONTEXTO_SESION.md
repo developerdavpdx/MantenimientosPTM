@@ -1,6 +1,6 @@
 ﻿# Contexto de sesión — MantenimientosPTM
 
-**Fecha:** 04/12/2026 (última sesión: 04/12/2026, ver sección 61)  
+**Fecha:** 04/12/2026 (última sesión: 05/12/2026, ver sección 62)  
 **Repositorio:** `C:\Paradox\DEVELOPMENT\MantenimientosPTM`
 
 ---
@@ -3120,3 +3120,13 @@ En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo 
 2. **PROD UDF:** dar de alta `PDX_CLASITEM` en la compania de produccion, agregar `<add key="SapUdfTipoRefaccion" value="U_PDX_CLASITEM" />` al Web.config de Release y publicar el kit `20261204_1610`.
 3. **DBADMIN:** todo lo posterior al 27/11 + el SP de periodicidades + el paquete del tipo de refaccion (adaptar a `CREATE OR REPLACE`).
 4. **Commit/push:** commits locales sin push (no autorizado).
+---
+
+## 62. Sesion 05/12/2026 - Sello del ambiente en el Login y validacion del despliegue
+
+- **Problema:** `Login.cshtml` tenia el sello hardcodeado a `SelloPruebas.png`, por lo que PROD (`:8083`) mostraba el sello de pruebas y confundia al usuario.
+- **Fix:** `GlobalCommands.EsAmbienteProduccion()` lee `appSettings["Database"]` (`PTM_2022_FINAL` => produccion; `TEST_JUNIO_2026`/`DBADMIN` => pruebas). `LoginController.Login` expone `ViewBag.EsProduccion` y la vista elige `SelloProduccion.png` / `SelloPruebas.png` con `Url.Content`.
+- **Validacion en el despliegue:** `deploy-robocopy.ps1` revisa el HTML del Login al final y exige el sello del ambiente; si no coincide termina con **codigo 3** (el sitio queda publicado, hay que corregir el `Web.config`). Nuevo codigo de salida documentado en el script.
+- **Validado localmente (IIS Express):** con `Database=DBADMIN` => `SelloPruebas.png`; con `Database=PTM_2022_FINAL` => `SelloProduccion.png` (HTTP 200 en ambos).
+- **Kits:** `20261205_0915` (TEST y PROD). **Pendiente publicarlos** en ambos sitios para corregir PROD.
+- **Nota:** el sello depende del `Web.config` del servidor (no se publica): TEST debe apuntar a `TEST_JUNIO_2026` y PROD a `PTM_2022_FINAL`.

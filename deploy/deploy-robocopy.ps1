@@ -32,6 +32,7 @@
     Codigos de salida:
         0  OK
         2  OK pero el sitio no respondio 200 en el warm-up
+        3  Publicado, pero el sello del Login no corresponde al ambiente
         1  Error de validacion / robocopy >= 8 / fallo de copia
 #>
 
@@ -206,6 +207,35 @@ while ($intentos -lt 5 -and -not $ok) {
 if (-not $ok) {
     Write-Aviso "El sitio no respondio 200 en $urlWarm. Revisa el Event Viewer / Logs de la app."
     exit 2
+}
+
+# ---------------------------------------------------------------------------
+# 7) Validacion del sello del Login (ambiente)
+#    El Login decide el sello con appSettings["Database"]:
+#    PTM_2022_FINAL => SelloProduccion.png ; TEST/DBADMIN => SelloPruebas.png
+# ---------------------------------------------------------------------------
+Write-Paso 'Validando el sello del Login...'
+$selloEsperado  = if ($Environment -eq 'PROD') { 'SelloProduccion.png' } else { 'SelloPruebas.png' }
+$selloProhibido = if ($Environment -eq 'PROD') { 'SelloPruebas.png' } else { 'SelloProduccion.png' }
+
+try {
+    $htmlLogin = (Invoke-WebRequest -Uri $urlWarm -UseBasicParsing -TimeoutSec 30).Content
+
+    if ($htmlLogin -notmatch [regex]::Escape($selloEsperado)) {
+        Write-Aviso "El Login no muestra el sello esperado ($selloEsperado). Revisa appSettings['Database'] en el Web.config del sitio."
+        exit 3
+    }
+
+    if ($htmlLogin -match [regex]::Escape($selloProhibido)) {
+        Write-Aviso "El Login muestra el sello equivocado ($selloProhibido) para $Environment. Revisa appSettings['Database'] en el Web.config."
+        exit 3
+    }
+
+    Write-Ok "Sello del Login correcto: $selloEsperado"
+}
+catch {
+    Write-Aviso "No se pudo validar el sello del Login: $($_.Exception.Message)"
+    exit 3
 }
 
 Write-Host ''

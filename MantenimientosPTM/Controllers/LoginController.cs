@@ -10,6 +10,9 @@ namespace MantenimientosPTM.Controllers
 
         public ActionResult Login()
         {
+            // El sello del Login se deriva de la base configurada en el Web.config
+            // (PTM_2022_FINAL => produccion; TEST/DBADMIN => pruebas).
+            ViewBag.EsProduccion = GlobalCommands.EsAmbienteProduccion();
             return View();
         }
         public ActionResult Ended()
