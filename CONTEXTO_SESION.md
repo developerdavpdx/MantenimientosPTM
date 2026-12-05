@@ -3142,5 +3142,5 @@ En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo 
 - **PROD:** dejar la llave ausente => funcion oculta y compatible con el SP viejo.
 - **Validado local (IIS Express):** sin llave el body sale con `sin-tipo-refaccion` y la bandera en `false`; con `SI` sale normal y en `true` (HTTP 200 en ambos).
 - **Kits:** `20261205_1000` (TEST y PROD).
-- **Validado en PROD (05/12):** despues de publicar, un POST de diagnostico inserto correctamente la solicitud **297** (`ZZTEST-REF`) con el SP viejo; los 26 intentos de la manana fueron **antes** de la publicacion. La solicitud de prueba se limpia con `VERIFICACION/CLEANUP_DIAGNOSTICO_ZZTEST_REF_PTM.sql`.
+- **Validado en PROD (05/12):** despues de publicar, un POST de diagnostico inserto correctamente la solicitud **297** (`ZZTEST-REF`) con el SP viejo; los 26 intentos de la manana fueron **antes** de la publicacion (DLL 11:26). La solicitud de prueba se limpio con `VERIFICACION/CLEANUP_DIAGNOSTICO_ZZTEST_REF_PTM.sql`. **Confirmado con usuario real:** primera solicitud real a las **12:23** (1 solicitud, 1 OT, 1 usuario).
 - **Pendiente:** cuando se apruebe en PROD, aplicar el SQL de PTM y agregar `TipoRefaccionHabilitado=SI` y `SapUdfTipoRefaccion=U_PDX_CLASITEM` al Web.config de Release.
