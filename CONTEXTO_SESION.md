@@ -1,6 +1,6 @@
 ﻿# Contexto de sesión — MantenimientosPTM
 
-**Fecha:** 05/12/2026 (última sesión: 05/12/2026, ver sección 63)  
+**Fecha:** 07/12/2026 (última sesión: 07/12/2026, ver sección 64)  
 **Repositorio:** `C:\Paradox\DEVELOPMENT\MantenimientosPTM`
 
 ---
@@ -3146,3 +3146,57 @@ En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo 
 - **Pendiente:** cuando se apruebe en PROD, aplicar el SQL de PTM y agregar `TipoRefaccionHabilitado=SI` y `SapUdfTipoRefaccion=U_PDX_CLASITEM` al Web.config de Release.
 - **Verificacion:** `VERIFICACION/CHECK_SOLICITUDES_REFACCIONES_HOY_PTM.sql` (solicitudes de hoy / ayer / ultimas 10) y `VERIFICACION/CLEANUP_DIAGNOSTICO_ZZTEST_REF_PTM.sql` (limpieza del diagnostico, ya ejecutada).
 - **Commits locales (sin push):** `ff428b1`, `b445c65`, `610e167`, `b60eab5`, `2855934`, `53d9732`, `8dd92a7`, `d3466e7`.
+
+---
+
+## 64. Sesion 07/12/2026 - Chips en bitacoras, tiempo muerto en el Excel y despliegue transparente
+
+### A. Chips de origen en las 4 bitacoras
+
+- Se reemplazo el emoji de la columna `Mes` por un **chip con Bootstrap Icons** en PVC, PEAD Liso, INY y Corrugado (`produccion_{pvc,peadliso,iny,corrugado}_refactor.js`).
+- Colores: **correctivo naranja** (`bi-wrench-adjustable`), **preventivo azul** (`bi-hammer`), **producto terminado verde** (`bi-box-seam-fill`), **paro manual rojo** (`bi-cone-striped`).
+- Estilos en `Content/Custom.css` (`.marca-ot`, 18x18). Se conserva el tooltip (`data-bs-toggle`) y el punto pulsante de filas nuevas.
+- El texto del tour se actualizo en los 4 `*_tour.config.js` y la version del tour en las 4 vistas (`?v=20261207-chips`), porque antes tenia version fija y quedaba cacheado.
+- Motivo: el emoji de la llave salia gris plata y no se distinguia en la celda gris.
+
+### B. Tiempo muerto en el Excel de Correctivos
+
+- Nueva columna **"Tiempo muerto (h)"** despues de "Paro de línea": se llena solo cuando `Paro de línea = Sí`, con la ventana del tecnico (la misma de la bitacora); sin paro muestra `—` y con paro sin horas `N/A`.
+- **Fila de totales** (tono naranja): `TOTAL: n OT`, `x con paro` y la suma de tiempo muerto, que **solo cuenta OT con paro y las 2 firmas** (lo que entra a bitacora/metricas), con nota emergente que lo explica.
+- Nota tambien en el encabezado. Los indices de columna se calculan (no estan fijos) y los merges llegan hasta la ultima columna (R).
+
+### C. Validacion de datos en PROD (solo lectura)
+
+- **OTMC-276**: 0.17 h en MTTO. CORRECTIVOS del 02/12. Es correcto con la formula actual (ventana del tecnico 00:00-00:10); la OT se abrio a las 02:51 y cerro 16:56, pero eso no se usa para el tiempo muerto.
+- **OTMC-299**: 3.30 h, pero en **HERRAMENTAL** (molde, area `MANTENIMIENTO HERRAMENTALES`). Es el 3.30 que se ve en la fila del 03/12 de LINEA 7.
+- **OTMC-304** (Pulverizador, LINEA SERVICIOS): no entra a la bitacora; le falta la firma del supervisor y su linea no es productiva.
+- **Metricas**: 2 paradas y 3:47 h = OTMC-276 (0.17) + OTMC-299 (3.30).
+- En Correctivos (diciembre, planta 2) hay **3** OT con paro (276, 299, 304). Los "4" que se veian son eventos del **reporte de Paros** de LINEA 7 (299, 286, 277 y 346), que lista todos los correctivos.
+
+### D. Despliegue transparente (deploy/)
+
+- `deploy-robocopy.ps1`:
+  - **Pre-escaneo** con `/L` y `/XX`: no cuenta archivos "extra" del destino (firmas, evidencias, logs). Si son 0, termina con "Sin cambios que publicar" sin activar mantenimiento.
+  - Mantenimiento con **ventana minima** (`-MinOfflineSegundos`, default 3 s) y `-ForzarOffline`.
+  - **Orden de copia**: `Scripts/` y `Content/` -> `Views/` -> resto (`bin`).
+  - Mensajes reales: archivos detectados, ventana en segundos.
+- `deploy/app_offline.htm`: **se recarga sola a los 6 s**.
+- `Global.js` (`DeployWatcher`): detecta el HTML de mantenimiento en respuestas AJAX, muestra un aviso **sin backdrop y sin recargar** (pointer-events none, no roba foco), hace ping a `/Login/Ping` cada 2 s y al volver cierra el aviso con el toast "Sistema actualizado. Puedes continuar.".
+- `LoginController.Ping`: endpoint JSON nuevo.
+- **Cache-busting** `?v=ticks` en `FileUpload.js`, `ProductosTerminadosHelper.js`, `HeaderFixedManager.js`, `main.js`, `Login.js`, `reporte_stock_refactor.js`, `entrada_mercancia_refactor.js` y `solicitud_ordenes_compra_refactor.js`; se corrigio `?=v1.2.1` mal escrito en `SolicitudOC`.
+- `build-kit.ps1`: el `LEEME.txt` advierte **borrar la carpeta destino antes de descomprimir**; el lanzador acepta `-MinOfflineSegundos` y `-ForzarOffline`.
+
+### E. Pruebas
+
+- **TEST**: chips y tooltips; export de Correctivos (18 columnas, OTMC-004 24.08 h, fila de totales y notas); prueba real del aviso copiando `app_offline.htm` (56 peticiones recibieron el HTML, aviso a los 44 s, toast y cierre a los ~73 s); segunda corrida del mismo kit: **0 / "Sin cambios"**.
+- **PROD**: deploy de 17 archivos con ventana de 3.5 s y sello `SelloProduccion.png`; verificado `Global.js` con `DeployWatcher`, `/Login/Ping` 200, `Custom.css` con `.deploy-aviso` y chips (OTMC-299 naranja el 03/12 de LINEA 7). Segunda corrida: **0 / "Sin cambios"**.
+- **Incidente**: el kit `20261207_1333` se empaqueto por error desde `dist\TEST_20261204_1204\site` (archivos del 4/12) y revirtio TEST. Se rearmo como `20261207_1348` con el origen correcto. Leccion: revisar los timestamps del ZIP y **borrar la carpeta antes de descomprimir** (el descompresor fusiona y conserva archivos viejos).
+
+### F. Estado y pendientes
+
+- PROD y TEST quedaron con los ajustes (kits `deploy-kit_TEST_20261207_1348.zip` y `deploy-kit_PROD_20261207_1356.zip`).
+- **Fase 2 opcional**: aviso previo por SignalR antes de publicar (solo valdria la pena para kits con DLL, donde la ventana es mas larga). Blue-green sigue documentado en `deploy/README.md`.
+- **Datos de prueba en TEST**: solicitudes 156/157/158 y OTMP-010/OTMC-010 sin limpiar (por acuerdo).
+- **DBADMIN**: atrasado desde el 27/11 (trial offline).
+- **Push**: los commits siguen locales, sin push.
+- **Commits de la sesion**: `8033791` (codigo) y el commit `docs:` de este cierre.
