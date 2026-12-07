@@ -3197,6 +3197,10 @@ En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo 
 - PROD y TEST quedaron con los ajustes (kits `deploy-kit_TEST_20261207_1348.zip` y `deploy-kit_PROD_20261207_1356.zip`).
 - **Fase 2 opcional**: aviso previo por SignalR antes de publicar (solo valdria la pena para kits con DLL, donde la ventana es mas larga). Blue-green sigue documentado en `deploy/README.md`.
 - **Datos de prueba en TEST**: solicitudes 156/157/158 y OTMP-010/OTMC-010 sin limpiar (por acuerdo).
-- **DBADMIN**: atrasado desde el 27/11 (trial offline).
+- **DBADMIN (trial HANA Cloud), estado al 07/12 14:30:**
+  - El cockpit ya responde 200 y **ya no** muestra *"Our trial environment is temporarily offline"*.
+  - Pero la instancia `MANTENIMIENTOS` (Free Tier, HANA Database 2026.28.17 QRC 3/2026) esta **Stopped** y el control plane rechaza el arranque: *"An error occurred while attempting to start an instance… The requested change is not allowed at this time. Please contact support."* Reference ID: `c924b1df2ef44b49b904`.
+  - **Decision:** dejarlo "en la mira", sin accion por ahora. No bloquea nada: TEST y PTM son on-premise y no dependen del trial; los scripts de DBADMIN del 27/11 siguen en `OBSOLETO/DBADMIN_NO_APLICADO_20261127/`.
+- **Respaldo de TEST/PTM:** se evaluo sacar export nuevo para tener los SP al dia y **no es necesario**. El export de `ONPREMISE` ya esta actualizado con lo ultimo aplicado (TEST 04/12: SPs de tipo de refaccion y periodicidades; PTM 03-04/12: backorder, `ValidarSurtidoSAP` y periodicidades) y el 07/12 **no hubo cambios de BD** (solo codigo). Regla vigente: el `create.sql` se actualiza en el mismo cierre en que se aplica y valida.
 - **Push**: los commits siguen locales, sin push.
-- **Commits de la sesion**: `8033791` (codigo) y el commit `docs:` de este cierre.
+- **Commits de la sesion**: `8033791` (codigo) y los commits `docs:` de este cierre.
