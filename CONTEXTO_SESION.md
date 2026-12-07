@@ -1,6 +1,6 @@
 ﻿# Contexto de sesión — MantenimientosPTM
 
-**Fecha:** 04/12/2026 (última sesión: 05/12/2026, ver sección 63)  
+**Fecha:** 05/12/2026 (última sesión: 05/12/2026, ver sección 63)  
 **Repositorio:** `C:\Paradox\DEVELOPMENT\MantenimientosPTM`
 
 ---
@@ -3144,3 +3144,5 @@ En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo 
 - **Kits:** `20261205_1000` (TEST y PROD).
 - **Validado en PROD (05/12):** despues de publicar, un POST de diagnostico inserto correctamente la solicitud **297** (`ZZTEST-REF`) con el SP viejo; los 26 intentos de la manana fueron **antes** de la publicacion (DLL 11:26). La solicitud de prueba se limpio con `VERIFICACION/CLEANUP_DIAGNOSTICO_ZZTEST_REF_PTM.sql`. **Confirmado con usuario real:** primera solicitud real a las **12:23** (1 solicitud, 1 OT, 1 usuario).
 - **Pendiente:** cuando se apruebe en PROD, aplicar el SQL de PTM y agregar `TipoRefaccionHabilitado=SI` y `SapUdfTipoRefaccion=U_PDX_CLASITEM` al Web.config de Release.
+- **Verificacion:** `VERIFICACION/CHECK_SOLICITUDES_REFACCIONES_HOY_PTM.sql` (solicitudes de hoy / ayer / ultimas 10) y `VERIFICACION/CLEANUP_DIAGNOSTICO_ZZTEST_REF_PTM.sql` (limpieza del diagnostico, ya ejecutada).
+- **Commits locales (sin push):** `ff428b1`, `b445c65`, `610e167`, `b60eab5`, `2855934`, `53d9732`, `8dd92a7`, `d3466e7`.
