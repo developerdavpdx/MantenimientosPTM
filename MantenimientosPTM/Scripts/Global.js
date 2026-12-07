@@ -3256,6 +3256,104 @@ class AlertManager {
     }
 }
 
+// ============================================================
+// VIGILANTE DE DESPLIEGUE (app_offline)
+// Cuando se publica un kit, el sitio entra en mantenimiento unos segundos.
+// Este vigilante detecta esa ventana y avisa SIN recargar ni sacar al
+// usuario de la vista donde esta capturando: solo informa y espera a que
+// el sitio responda otra vez.
+// ============================================================
+class DeployWatcher {
+    static MARCADOR = 'Estamos actualizando el sistema';
+    static MAX_INTENTOS = 150; // 5 minutos (2 s por intento)
+
+    static activo = false;
+    static timer = null;
+    static intentos = 0;
+
+    static inicializar() {
+        $(document).ajaxComplete(function (event, xhr) {
+            DeployWatcher.revisar(xhr);
+        });
+        $(document).ajaxError(function (event, xhr) {
+            if (xhr && xhr.status === 503) DeployWatcher.mostrar();
+        });
+    }
+
+    static revisar(xhr) {
+        try {
+            const texto = (xhr && xhr.responseText) || '';
+            if (texto.indexOf(DeployWatcher.MARCADOR) >= 0) DeployWatcher.mostrar();
+        } catch (e) { /* respuesta no legible: se ignora */ }
+    }
+
+    static mostrar() {
+        if (DeployWatcher.activo) return;
+        DeployWatcher.activo = true;
+        DeployWatcher.intentos = 0;
+
+        if ($('#deployWatcherAviso').length === 0) {
+            $('body').append(`
+                <div id="deployWatcherAviso" class="deploy-aviso" role="status" aria-live="polite">
+                    <span class="deploy-aviso-spinner"></span>
+                    <div class="deploy-aviso-texto">
+                        <strong>Estamos actualizando el sitio</strong>
+                        <span>Espera unos segundos para mejorar tu navegación. Tus datos están a salvo; no cierres esta ventana.</span>
+                    </div>
+                </div>`);
+        }
+
+        if (DeployWatcher.timer) clearInterval(DeployWatcher.timer);
+        DeployWatcher.timer = setInterval(DeployWatcher.ping, 2000);
+        DeployWatcher.ping();
+    }
+
+    static ping() {
+        if (!DeployWatcher.activo) return;
+
+        DeployWatcher.intentos++;
+        if (DeployWatcher.intentos > DeployWatcher.MAX_INTENTOS) {
+            clearInterval(DeployWatcher.timer);
+            DeployWatcher.timer = null;
+            $('#deployWatcherAviso .deploy-aviso-texto span')
+                .text('La actualización está tardando más de lo normal. Recarga la página cuando puedas.');
+            return;
+        }
+
+        // Ojo: mientras app_offline esta activo, ASP.NET responde el HTML de
+        // mantenimiento a CUALQUIER ruta, incluido este ping. Solo cuenta como
+        // "arriba" si la respuesta se puede leer como JSON.
+        $.ajax({
+            url: '/Login/Ping',
+            type: 'GET',
+            dataType: 'json',
+            cache: false,
+            timeout: 6000,
+            success: function () { DeployWatcher.ocultar(); }
+        });
+    }
+
+    static ocultar() {
+        if (!DeployWatcher.activo) return;
+        DeployWatcher.activo = false;
+
+        if (DeployWatcher.timer) {
+            clearInterval(DeployWatcher.timer);
+            DeployWatcher.timer = null;
+        }
+
+        const $aviso = $('#deployWatcherAviso');
+        if ($aviso.length) {
+            $aviso.addClass('deploy-aviso-ok');
+            setTimeout(function () { $aviso.remove(); }, 500);
+        }
+
+        if (typeof AlertManager !== 'undefined') {
+            AlertManager.mostrar('Sistema actualizado. Puedes continuar.', 'success');
+        }
+    }
+}
+
 class GestionEquipos {
     constructor(
         inputBuscar,
@@ -5266,6 +5364,9 @@ class ExcelExporterBase {
 // INICIALIZACIÓN GLOBAL
 // ========================================
 $(document).ready(function () {
+    // Vigilante de publicaciones (app_offline): avisa sin recargar la vista.
+    DeployWatcher.inicializar();
+
     // Cerrar sesión
     $('#btnCerrarSesion').on('click', function (e) {
         e.preventDefault();

@@ -44,6 +44,8 @@ param(
 
     [string]$RutaAppOffline,
     [switch]$OmitirOffline,
+    [switch]$ForzarOffline,
+    [int]$MinOfflineSegundos = 3,
     [switch]$IncluirWebConfig,
     [switch]$OmitirWarmup,
     [string]$UrlTest = 'http://129.80.97.150:8081/',
@@ -108,50 +110,113 @@ if ($Usuario -and $Destino -match '^\\\\[^\\]+\\[^\\]+') {
 
 $offlineActivo = $false
 $exito = $false
+$reloj = [System.Diagnostics.Stopwatch]::new()
+$archivosPorCopiar = -1
 
 try {
     # -----------------------------------------------------------------------
-    # 3) app_offline (solo si el paquete trae DLL y no se omite)
+    # 2.5) Pre-escaneo: que hay realmente para copiar (sin tocar nada)
+    #      Robocopy /L solo lista; sirve para no activar mantenimiento en balde.
     # -----------------------------------------------------------------------
-    $necesitaOffline = $tieneDll -and (-not $OmitirOffline)
-    if ($necesitaOffline) {
-        if (-not (Test-Path $RutaAppOffline)) { throw "No existe la pagina de mantenimiento: $RutaAppOffline" }
-        if (-not $Simular) {
-            Write-Paso 'Activando app_offline.htm (los usuarios ven mantenimiento durante la copia)'
-            Copy-Item $RutaAppOffline -Destination (Join-Path $Destino 'app_offline.htm') -Force
-            $offlineActivo = $true
-        }
-    }
-    elseif (-not $tieneDll) {
-        Write-Host '    (Sin DLL en el paquete: publicacion solo de JS/CSS/vistas, no requiere app_offline)'
+    $rcScan = @(
+        $Origen,
+        $Destino,
+        '/E', '/R:1', '/W:1',
+        '/L',            # solo listar
+        '/NJH', '/NJS',  # sin cabecera ni resumen
+        '/NDL',          # sin carpetas
+        '/NC',           # sin clase de archivo
+        '/FP',           # ruta completa
+        '/XX',           # excluir "extras" del destino (firmas, evidencias, logs)
+        '/XF', 'Web.config', 'app_offline.htm'
+    )
+    if ($IncluirWebConfig) { $rcScan = $rcScan | Where-Object { $_ -ne 'Web.config' } }
+
+    $listado = & robocopy @rcScan 2>$null
+    $archivosPorCopiar = @($listado | Where-Object { $_ -and $_.Trim() -ne '' }).Count
+    Add-Content -Path $log -Value "Archivos por copiar: $archivosPorCopiar"
+
+    Write-Host "    Archivos por copiar: $archivosPorCopiar"
+
+    if ($archivosPorCopiar -eq 0) {
+        Write-Ok 'Sin cambios que publicar: no se activa mantenimiento ni se copia nada.'
+        Write-Host "    (El sitio no se toca. Log: $log)"
+        exit 0
     }
 
     # -----------------------------------------------------------------------
-    # 4) Robocopy
+    # 3) app_offline
+    #    - Si el paquete trae DLL: se activa (salvo -OmitirOffline).
+    #    - Si no trae DLL: solo con -ForzarOffline.
     # -----------------------------------------------------------------------
+    $necesitaOffline = (-not $OmitirOffline) -and ($tieneDll -or $ForzarOffline)
+    if ($necesitaOffline) {
+        if (-not (Test-Path $RutaAppOffline)) { throw "No existe la pagina de mantenimiento: $RutaAppOffline" }
+        if (-not $Simular) {
+            Write-Paso "Activando mantenimiento para $archivosPorCopiar archivo(s) (ventana minima ${MinOfflineSegundos}s)"
+            Copy-Item $RutaAppOffline -Destination (Join-Path $Destino 'app_offline.htm') -Force
+            $offlineActivo = $true
+            $reloj.Start()
+        }
+    }
+    elseif (-not $tieneDll) {
+        Write-Aviso 'El paquete no trae bin\MantenimientosPTM.dll y no se uso -ForzarOffline: se publica sin mantenimiento.'
+    }
+
+    # -----------------------------------------------------------------------
+    # 4) Robocopy en orden: primero JS/CSS, luego vistas y al final el resto.
+    #    Asi, si algun dia se publica sin mantenimiento, el JS nuevo entra
+    #    antes que la vista nueva (compatible hacia atras).
+    # -----------------------------------------------------------------------
+    function Copiar-Carpeta([string]$src, [string]$dst, [string]$etiqueta) {
+        if (-not (Test-Path $src)) { return }
+        New-Item -ItemType Directory -Force -Path $dst | Out-Null
+        $rcArgs = @(
+            $src, $dst,
+            '/E', '/R:2', '/W:2', '/NP', '/NFL', '/NDL',
+            '/XF', 'Web.config', 'app_offline.htm',
+            "/LOG+:$log"
+        )
+        if ($IncluirWebConfig) { $rcArgs = $rcArgs | Where-Object { $_ -ne 'Web.config' } }
+        if ($Simular) { $rcArgs += '/L' }
+        Write-Host "    -> $etiqueta"
+        & robocopy @rcArgs | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw "robocopy fallo en $etiqueta (codigo $LASTEXITCODE)" }
+    }
+
+    Write-Paso 'Sincronizando archivos con robocopy...'
+    Copiar-Carpeta (Join-Path $Origen 'Scripts') (Join-Path $Destino 'Scripts') 'Scripts (JS)'
+    Copiar-Carpeta (Join-Path $Origen 'Content') (Join-Path $Destino 'Content') 'Content (CSS e imagenes)'
+    Copiar-Carpeta (Join-Path $Origen 'Views')   (Join-Path $Destino 'Views')   'Views'
+
+    # Resto del sitio (bin, imagenes del root, etc.), sin repetir lo ya copiado.
     $rcArgs = @(
         $Origen,
         $Destino,
-        '/E',            # subcarpetas, incluidas vacias
-        '/R:2',          # 2 reintentos
-        '/W:2',          # 2 s de espera
-        '/NP',           # sin porcentaje
-        '/NFL',          # sin listar archivos
-        '/NDL',          # sin listar carpetas
+        '/E', '/R:2', '/W:2', '/NP', '/NFL', '/NDL',
+        '/XD', (Join-Path $Origen 'Scripts'), (Join-Path $Origen 'Content'), (Join-Path $Origen 'Views'),
         '/XF', 'Web.config', 'app_offline.htm',
         "/LOG+:$log"
     )
     if ($IncluirWebConfig) { $rcArgs = $rcArgs | Where-Object { $_ -ne 'Web.config' } }
     if ($Simular) { $rcArgs += '/L' }
-
-    Write-Paso 'Sincronizando archivos con robocopy...'
-    & robocopy @rcArgs
+    Write-Host '    -> resto del sitio'
+    & robocopy @rcArgs | Out-Null
     $rc = $LASTEXITCODE
 
     if ($rc -ge 8) {
         throw "robocopy fallo con codigo $rc (revisa el log: $log)"
     }
     Write-Ok "robocopy termino con codigo $rc (0-7 = correcto)"
+
+    # Ventana minima de mantenimiento: que la pagina alcance a verse.
+    if ($offlineActivo -and $MinOfflineSegundos -gt 0) {
+        $faltan = $MinOfflineSegundos - $reloj.Elapsed.TotalSeconds
+        if ($faltan -gt 0) {
+            Write-Host ("    Mantenimiento visible: esperando {0:N1}s" -f $faltan)
+            Start-Sleep -Milliseconds ([int]([math]::Ceiling($faltan) * 1000))
+        }
+    }
 
     $exito = $true
 }
@@ -170,7 +235,8 @@ finally {
     if ($exito -and $offlineActivo -and -not $Simular) {
         $rutaOffline = Join-Path $Destino 'app_offline.htm'
         if (Test-Path $rutaOffline) { Remove-Item $rutaOffline -Force }
-        Write-Ok 'app_offline.htm retirado'
+        $reloj.Stop()
+        Write-Ok ("app_offline retirado (ventana de mantenimiento: {0:N1}s)" -f $reloj.Elapsed.TotalSeconds)
     }
 
     if ($mapeo) {

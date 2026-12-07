@@ -98,6 +98,15 @@ $leeme = @"
 KIT DE DESPLIEGUE - MANTENIMIENTOS PTM ($etiqueta)
 $('=' * 52)
 
+IMPORTANTE - ANTES DE DESCOMPRIMIR
+----------------------------------
+Si ya existe  C:\backup\$kitNombre  (de un kit anterior), BORRALA primero:
+
+    Remove-Item C:\backup\$kitNombre -Recurse -Force
+
+Si descomprimes ENCIMA de la carpeta anterior, Windows puede conservar
+archivos viejos y el despliegue publicaria versiones anteriores.
+
 QUE HACER
 ---------
 1) Descomprime este ZIP directamente en  C:\backup
@@ -118,15 +127,21 @@ QUE HACER
 QUE HACE
 --------
 - Toma la carpeta "site" que esta junto al script (no hay rutas que editar).
+- Primero ESCANEA: si no hay archivos por copiar, termina con
+  "Sin cambios que publicar" sin tocar el sitio ni activar mantenimiento.
 - Publica con robocopy en $destinoSugerido
-- Coloca y retira app_offline.htm automaticamente (hay DLL nueva).
+- Copia en orden: Scripts/ y Content/ -> Views/ -> resto (bin).
+- Coloca y retira app_offline.htm automaticamente (ventana minima 3 s).
+  La pagina de mantenimiento se recarga sola a los 6 s.
 - NO toca el Web.config del servidor.
 - Deja log en C:\backup\$kitNombre\logs
 
 OPCIONES
 --------
-  -Destino "..."        Otro sitio de IIS (por default ya es el correcto)
-  -Environment PROD     Destino Release (:8083)
+  -Destino "..."          Otro sitio de IIS (por default ya es el correcto)
+  -Environment PROD       Destino Release (:8083)
+  -MinOfflineSegundos 10  Mantenimiento visible mas tiempo (por default 3)
+  -ForzarOffline          Activa mantenimiento aunque el paquete no traiga DLL
   -OmitirWarmup
 
 CONTENIDO

@@ -1734,11 +1734,13 @@ class GestionProduccionINY extends GestionProduccionBase {
                             // 🔥 NUEVO: una marca por tipo de contenido. Una fila puede traer
                             // preventivos y correctivos a la vez; antes solo se veia el de mayor
                             // prioridad y se perdia el tooltip del otro.
-                            const EMOJIS = {
-                                'PREVENTIVO': '\u{1F6E0}\uFE0F',
-                                'CORRECTIVO': '\u{1F527}',
-                                'PRODUCTO_TERMINADO': '\u{1F4E6}',
-                                'PARO_MANUAL': '\u{1F6AB}'
+                            // Se pintan como chip con icono (Bootstrap Icons) porque el emoji
+                            // de la llave salia gris y no se distinguia en la celda.
+                            const MARCAS = {
+                                'PREVENTIVO': { icono: 'bi-hammer', clase: 'marca-preventivo' },
+                                'CORRECTIVO': { icono: 'bi-wrench-adjustable', clase: 'marca-correctivo' },
+                                'PRODUCTO_TERMINADO': { icono: 'bi-box-seam-fill', clase: 'marca-producto' },
+                                'PARO_MANUAL': { icono: 'bi-cone-striped', clase: 'marca-paro' }
                             };
 
                             const txtOTMC = normalizarOrdenes(params.data?.OTMC);
@@ -1757,11 +1759,12 @@ class GestionProduccionINY extends GestionProduccionBase {
                             }
 
                             const marcasHtml = marcas.map(m => {
+                                const cfg = MARCAS[m] || {};
                                 const texto = (tooltipTexts[m] || '').replace(/"/g, '&quot;');
                                 const attr = texto
                                     ? `data-bs-toggle="tooltip" data-bs-title="${texto}" title="${texto}"`
                                     : '';
-                                return `<span style="font-size: 16px; cursor: help;" ${attr}>${EMOJIS[m] || ''}</span>`;
+                                return `<span class="marca-ot ${cfg.clase || ''}" ${attr}><i class="bi ${cfg.icono || ''}"></i></span>`;
                             }).join('');
 
                             // 🔥 NUEVO: Mostrar punto pulsante si es un registro nuevo (sin ID_REGISTRO)

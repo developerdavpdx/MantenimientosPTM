@@ -441,4 +441,4 @@
 <script>
     window.CURRENT_VIEW = 'SolicitudCompra'; // Identificar que estamos en Solicitud de Compra
 </script>
-<script src="~/Scripts/solicitud_ordenes_compra_refactor.js?=v1.2.1"></script>
+<script src="~/Scripts/solicitud_ordenes_compra_refactor.js?v=@System.IO.File.GetLastWriteTime(HttpContext.Current.Server.MapPath("~/Scripts/solicitud_ordenes_compra_refactor.js")).Ticks"></script>

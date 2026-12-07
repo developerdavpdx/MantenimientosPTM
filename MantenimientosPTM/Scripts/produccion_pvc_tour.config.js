@@ -26,7 +26,7 @@ $(document).ready(function () {
             {
                 selector: '#FiltroFechaInicio',
                 title: 'Rango de fechas (Datos Salvados)',
-                text: 'Elige la fecha de inicio y fin para acotar los registros. Se consultarán los registros ya guardados, además de los correctivos, preventivos y paros del periodo. Los registros que aún no están salvados se identifican con 📦 (producto terminado), 🔧 (correctivo) o 🛠️ (preventivo).',
+                text: 'Elige la fecha de inicio y fin para acotar los registros. Se consultarán los registros ya guardados, además de los correctivos, preventivos y paros del periodo. Los registros que aún no están salvados se marcan con un chip de color junto al mes: naranja (correctivo), azul (preventivo), verde (producto terminado) y rojo (paro manual).',
                 position: 'bottom',
                 requiresPanel: '#colapseFiltros'
             },

@@ -87,9 +87,9 @@
 
 
     <!-- ✅ fixedHeaders any element JS -->
-    <script src="~/Scripts/HeaderFixedManager.js"></script>
+    <script src="~/Scripts/HeaderFixedManager.js?v=@System.IO.File.GetLastWriteTime(HttpContext.Current.Server.MapPath("~/Scripts/HeaderFixedManager.js")).Ticks"></script>
 
-    <script src="~/Scripts/main.js"></script>
+    <script src="~/Scripts/main.js?v=@System.IO.File.GetLastWriteTime(HttpContext.Current.Server.MapPath("~/Scripts/main.js")).Ticks"></script>
 
     <!-- SweetAlert2 -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>

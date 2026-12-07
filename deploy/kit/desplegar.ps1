@@ -16,7 +16,9 @@ param(
     [ValidateSet('TEST', 'PROD')][string]$Environment = 'TEST',
     [string]$Destino,
     [switch]$Simular,
-    [switch]$OmitirWarmup
+    [switch]$OmitirWarmup,
+    [switch]$ForzarOffline,
+    [int]$MinOfflineSegundos
 )
 
 $ErrorActionPreference = 'Stop'
@@ -54,6 +56,8 @@ $parametros = @{
 
 if ($Simular)       { $parametros.Simular = $true }
 if ($OmitirWarmup)  { $parametros.OmitirWarmup = $true }
+if ($ForzarOffline) { $parametros.ForzarOffline = $true }
+if ($PSBoundParameters.ContainsKey('MinOfflineSegundos')) { $parametros.MinOfflineSegundos = $MinOfflineSegundos }
 
 & $deploy @parametros
 exit $LASTEXITCODE

@@ -30,12 +30,17 @@ powershell -ExecutionPolicy Bypass -File deploy\deploy-robocopy.ps1 `
 
 Qué hace y qué **no** hace:
 
-- Activa `app_offline.htm` **solo si el paquete trae `bin\MantenimientosPTM.dll`** (un cambio de solo JS/CSS/vista no requiere bajar la app).
+- **Pre-escaneo**: corre robocopy en modo lista (`/L`) y, si no hay archivos por copiar, termina con "Sin cambios que publicar" **sin tocar el sitio** (no activa mantenimiento ni hace warm-up).
+- Activa `app_offline.htm` cuando el paquete trae `bin\MantenimientosPTM.dll` (el build publica el sitio completo, así que aplica a todos los kits) o cuando se usa `-ForzarOffline`; se desactiva con `-OmitirOffline`.
+- La página de mantenimiento tiene **ventana mínima** `-MinOfflineSegundos` (default **3 s**) para que se alcance a ver, y `app_offline.htm` **se recarga sola a los 6 s**.
+- **Orden de copia**: `Scripts/` y `Content/` → `Views/` → resto (`bin`), para que el JS nuevo entre antes que la vista nueva.
 - Excluye **`Web.config`** (la cadena de conexión del servidor no se pisa).
 - **No borra** archivos que estén en el sitio y no vengan en el paquete (firmas, evidencias, logs).
-- Deja log en `deploy\logs\deploy_<ambiente>_<fecha>.log`.
+- Deja log en `deploy\logs\deploy_<ambiente>_<fecha>.log` con el número de archivos detectados.
 - Si la copia falla, **deja `app_offline.htm` activo** a propósito (mejor mantenimiento que un sitio a medias) y dice la ruta exacta a borrar.
 - Warm-up con 5 reintentos y verificación HTTP 200; código de salida `0` OK, `2` sin respuesta, `1` error.
+
+**Usuarios con la vista abierta:** mientras dura la ventana, `Global.js` detecta el HTML de mantenimiento en las respuestas AJAX y muestra un aviso **sin backdrop y sin recargar** ("Estamos actualizando el sitio"); hace ping a `/Login/Ping` cada 2 s y al volver cierra el aviso con "Sistema actualizado. Puedes continuar.". No se fuerza la recarga para no perder capturas en curso.
 
 > **Requisito de red:** robocopy usa SMB (puerto **445**). Si el servidor no expone 445/RDP/Web Deploy (por ejemplo, solo publica 8081/8083), el script debe ejecutarse **en el servidor** — es el caso del runner self-hosted del workflow `deploy.yml`.
 

@@ -1029,6 +1029,15 @@ class MantenimientoManager {
         return ((fin - inicio) / 3600000).toFixed(2);
     }
 
+    // Tiempo muerto que aporta la OT a la bitacora: solo cuando hubo paro de linea
+    // (maquina detenida = 1) y con la ventana del tecnico, igual que el COR-xx.
+    // Devuelve numero (horas) o texto para que el Excel lo muestre tal cual.
+    calcularTiempoMuerto(row) {
+        if (!row || parseInt(row.MaquinaDetenida, 10) !== 1) return '—';
+        const duracion = this.calcularDuracionTecnico(row);
+        return duracion ? Number(duracion) : 'N/A';
+    }
+
     // Scrap real capturado por el tecnico (SP lo manda como texto en SCRAP).
     // Se exporta como numero cuando es valido; vacio si la OT aun no lo captura.
     normalizarScrapParaExcel(valor) {
@@ -1073,6 +1082,7 @@ class MantenimientoManager {
                 { header: '⏱️ Hora fin (técnico)', width: 20 },
                 { header: '⏳ Duración técnico (h)', width: 14 },
                 { header: '🚫 Paro de línea', width: 14 },
+                { header: '🛑 Tiempo muerto (h)', width: 14 },
                 { header: '♻️ Scrap real', width: 14 },
                 { header: '✍️ Firma realizó', width: 13 },
                 { header: '✍️ Firma supervisó', width: 14 },
@@ -1081,7 +1091,15 @@ class MantenimientoManager {
                 { header: '💬 Texto breve', width: 30 }
             ];
 
-            worksheet.mergeCells('A1:Q1');
+            // Indices calculados para no romper los badges si se agrega una columna.
+            const colParo = columnas.findIndex(c => c.header.indexOf('Paro de línea') >= 0);
+            const colTiempoMuerto = columnas.findIndex(c => c.header.indexOf('Tiempo muerto') >= 0);
+            const colScrap = columnas.findIndex(c => c.header.indexOf('Scrap') >= 0);
+            const colActividad = columnas.findIndex(c => c.header.indexOf('Actividad realizada') >= 0);
+            const ultimaColumna = columnas.length;
+            const letraUltimaColumna = String.fromCharCode(64 + ultimaColumna); // Q=17, R=18...
+
+            worksheet.mergeCells(`A1:${letraUltimaColumna}1`);
             const title = worksheet.getCell('A1');
             title.value = '📊 REPORTE DE MANTENIMIENTOS CORRECTIVOS';
             title.font = { name: 'Segoe UI', size: 18, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -1096,7 +1114,7 @@ class MantenimientoManager {
             info1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE3F2FD' } };
             info1.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
 
-            worksheet.mergeCells('E2:Q2');
+            worksheet.mergeCells(`E2:${letraUltimaColumna}2`);
             const info2 = worksheet.getCell('E2');
             info2.value = `📈 Total de registros: ${data.length}`;
             info2.font = { name: 'Segoe UI', size: 11, bold: true };
@@ -1118,6 +1136,9 @@ class MantenimientoManager {
                     ]
                 };
                 cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+                if (i === colTiempoMuerto) {
+                    cell.note = 'Tiempo muerto que la OT aporta a la bitácora: ventana del técnico (hora inicio → hora fin) y solo cuando la OT tiene paro de línea. Para contar en la bitácora y en las métricas necesita además las 2 firmas.';
+                }
                 cell.border = {
                     top: { style: 'medium', color: { argb: 'FF0058A1' } },
                     left: { style: 'thin', color: { argb: 'FFCCCCCC' } },
@@ -1151,6 +1172,7 @@ class MantenimientoManager {
                     this.formatearHoraTecnico(row.HoraFin),
                     this.calcularDuracionTecnico(row) || 'N/A',
                     parseInt(row.MaquinaDetenida, 10) === 1 ? 'Sí' : 'No',
+                    this.calcularTiempoMuerto(row),
                     this.normalizarScrapParaExcel(row.Scrap),
                     row.FirmaRealizo ? 'Sí' : 'No',
                     row.FirmaSuperviso ? 'Sí' : 'No',
@@ -1166,8 +1188,8 @@ class MantenimientoManager {
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgColor } };
                     cell.alignment = {
                         vertical: 'middle',
-                        horizontal: (colIndex === 1 || colIndex >= 14) ? 'left' : 'center',
-                        wrapText: colIndex >= 14
+                        horizontal: (colIndex === 1 || colIndex >= colActividad) ? 'left' : 'center',
+                        wrapText: colIndex >= colActividad
                     };
                     cell.border = {
                         top: { style: 'thin', color: { argb: 'FFE0E0E0' } },
@@ -1177,15 +1199,21 @@ class MantenimientoManager {
                     };
 
                     // Badge de "Paro de línea": rojo si detuvo la máquina, gris si no.
-                    if (colIndex === 10) {
+                    if (colIndex === colParo) {
                         const esParo = String(value).trim() === 'Sí';
                         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: esParo ? 'FFDC3545' : 'FF6C757D' } };
                         cell.font = { name: 'Segoe UI', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
                         cell.alignment = { vertical: 'middle', horizontal: 'center' };
                     }
 
+                    // Tiempo muerto: numero con 2 decimales cuando aplica el paro.
+                    if (colIndex === colTiempoMuerto && typeof value === 'number' && isFinite(value)) {
+                        cell.numFmt = '0.00';
+                        cell.font = { name: 'Segoe UI', size: 9, bold: true, color: { argb: 'FFAD4A00' } };
+                    }
+
                     // Scrap real: numero con 2 decimales cuando viene capturado.
-                    if (colIndex === 11) {
+                    if (colIndex === colScrap) {
                         if (typeof value === 'number' && isFinite(value)) {
                             cell.numFmt = '0.00';
                         }
@@ -1196,8 +1224,42 @@ class MantenimientoManager {
                 excelRow.height = 22;
             });
 
-            const lastRow = worksheet.getRow(5 + data.length);
-            worksheet.mergeCells(`A${lastRow.number}:Q${lastRow.number}`);
+            // Fila de totales: solo suma lo que ya cuenta en la bitacora (paro + 2 firmas).
+            const filaTotales = worksheet.getRow(5 + data.length);
+            const cuentaEnBitacora = row => parseInt(row.MaquinaDetenida, 10) === 1
+                && String(row.OrdenTrabajoFinalizada || '').trim().toUpperCase() === 'SI';
+            const totalTiempoMuerto = data.reduce((acumulado, row) => {
+                if (!cuentaEnBitacora(row)) return acumulado;
+                const valor = this.calcularTiempoMuerto(row);
+                return acumulado + (typeof valor === 'number' ? valor : 0);
+            }, 0);
+            const parosContados = data.filter(row => parseInt(row.MaquinaDetenida, 10) === 1).length;
+            const parosConFirmas = data.filter(cuentaEnBitacora).length;
+
+            filaTotales.getCell(1).value = `TOTAL: ${data.length} OT`;
+            const celdaTotalTM = filaTotales.getCell(colTiempoMuerto + 1);
+            celdaTotalTM.value = Number(totalTiempoMuerto.toFixed(2));
+            celdaTotalTM.numFmt = '0.00';
+            celdaTotalTM.note = `Suma solo las OT con paro de línea y las 2 firmas (${parosConFirmas} de ${parosContados} paros): es lo que cuenta en la bitácora y en las métricas.`;
+            filaTotales.getCell(colParo + 1).value = `${parosContados} con paro`;
+
+            for (let c = 1; c <= ultimaColumna; c++) {
+                const cell = filaTotales.getCell(c);
+                cell.font = { name: 'Segoe UI', size: 9, bold: true, color: { argb: 'FF333333' } };
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF3E0' } };
+                cell.alignment = { vertical: 'middle', horizontal: 'center' };
+                cell.border = {
+                    top: { style: 'medium', color: { argb: 'FFE8590C' } },
+                    left: { style: 'thin', color: { argb: 'FFE0E0E0' } },
+                    bottom: { style: 'medium', color: { argb: 'FFE8590C' } },
+                    right: { style: 'thin', color: { argb: 'FFE0E0E0' } }
+                };
+            }
+            filaTotales.getCell(1).alignment = { vertical: 'middle', horizontal: 'left' };
+            filaTotales.height = 22;
+
+            const lastRow = worksheet.getRow(6 + data.length);
+            worksheet.mergeCells(`A${lastRow.number}:${letraUltimaColumna}${lastRow.number}`);
             const summary = worksheet.getCell(`A${lastRow.number}`);
             summary.value = `✅ Fin del reporte - ${data.length} registros exportados`;
             summary.font = { name: 'Segoe UI', size: 10, bold: true, italic: true, color: { argb: 'FF666666' } };

@@ -20,6 +20,21 @@ namespace MantenimientosPTM.Controllers
             return View();
         }
 
+        /// <summary>
+        /// Ping ligero para que el front detecte cuando el sitio salió de mantenimiento
+        /// (app_offline). Mientras esta activo, ASP.NET responde el HTML de mantenimiento
+        /// y el front lo interpreta como "todavia no".
+        /// </summary>
+        [HttpGet]
+        public JsonResult Ping()
+        {
+            return Json(new
+            {
+                Status = "OK",
+                Fecha = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
+            }, JsonRequestBehavior.AllowGet);
+        }
+
         [HttpGet]
         public JsonResult ObtenerFechaVencimiento()
         {
