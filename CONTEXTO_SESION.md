@@ -3269,3 +3269,32 @@ En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo 
 - Commits de Métricas y del fix siguen **locales, sin push**.
 - Falta registrar la sesión en `AGENTS.md` (ya se hicieron entradas de mapa y reglas) y correr `codegraph sync`.
 - Pendientes de siempre: push, fase 2 del aviso previo por SignalR en deploy, datos de prueba en TEST (156/157/158, OTMP-010/OTMC-010), plan de pruebas de regresión por ubicar, DBADMIN trial detenido.
+
+---
+
+## 67. Sesión 08/12/2026 (continuación) - Reprogramación blindada, nombres en PROD y DataTables
+
+### A. Reprogramación de preventivos (TEST y PROD)
+- **Regla de estatus:** solo `Liberado (2)` y `En espera de refacción (3)` pueden reprogramar. Cerrado (4, con o sin firmas) queda bloqueado: botón **deshabilitado** con tooltip *"Orden cerrada"* y el SP aborta con `ORDEN_NO_REPROGRAMABLE`; el controller responde con mensaje claro.
+- **Bug de periodo de un día:** el controller validaba las fechas **originales** con `inicio >= fin`, así que toda MP de un solo día fallaba con *"La fecha de inicio no puede ser mayor o igual a la fecha de fin."*. Caso real en PROD: **OTMP-219** (01/12–01/12). Corregido a `>`.
+- **IdSolicitud desactualizado:** el SP solo acepta `P_ID_SOLICITUD` si pertenece a la misma OT; si no, resuelve por `NUMERO_ORDEN` (MERGE y SELECT final). El flujo aceptar/rechazar sigue resolviendo por ID.
+- **SignalR best-effort:** `SolicitarReprogramacion`, `AceptarReprogramacion` y `AutorizarRefaccion` notifican dentro de try/catch con log; un fallo del hub ya no convierte un guardado en error.
+- **SQL aplicado:** `APLICADOS/TEST_JUNIO_2026/PREVENTIVOS/` y `APLICADOS/PTM_2022_FINAL/PREVENTIVOS/` (`20261208_REPROGRAMACION_BLINDAJE_*`). Export de ONPREMISE actualizado en ambos esquemas.
+- **Validado:** TEST (OTMP-005/006 cerradas rechazadas; OTMP-088 estatus 3 permitido; OTMP-012 simulando periodo de un día guarda) y PROD (usuario probó OTMP-225 y OTMP-219).
+
+### B. Nombres en Refacciones publicados en PROD
+- Se autorizó y aplicó `20261208_SOLICITUDES_USUARIO_ATIENDE_PTM_2022_FINAL.sql` (movido a `APLICADOS/PTM_2022_FINAL/ALMACEN/`; export de ONPREMISE actualizado).
+- Kit PROD `deploy-kit_PROD_20261208_1535.zip` publicado: DLL (3 controllers) + `mantenimientos_preventivos_refactor.js` + `solicitud_refacciones_refactor.js` (nombres). Construido desde `9f1931e` + 5 archivos, sin arrastrar Métricas.
+- **Verificado en PROD:** `metricas_mannto_refactor.js` sigue en 27,162 B y la vista no tiene el botón → el Excel de Métricas no viajó.
+
+### C. DataTables y despliegues
+- `Global.js`: `$.fn.dataTable.ext.errMode = 'none'` + `console.warn('[DataTables] ...')`. Ya no aparece el `alert()` *"DataTables warning: Ajax error"* cuando un AJAX cae en la ventana de `app_offline`; queda el aviso de `DeployWatcher`.
+- Validado en TEST (error 404 controlado: 0 alerts, warning en consola, tabla intacta) y copiado a PROD por bandeja (`SCRIPTJS_MIGRACION_RAPIDA/PTM_2022_FINAL/Global.js`), verificado en vivo (223,076 B con el fix).
+
+### D. Métricas (solo TEST)
+- Kit `deploy-kit_TEST_20261208_1514.zip` con el autofiltro del Detalle corregido (`A4:O49`). PROD **pendiente de autorización**; el SP gemelo sigue en `PENDIENTES/PTM_2022_FINAL/METRICAS/`.
+
+### E. Estado / pendientes
+- Commits locales de esta continuación: `100a031`, `197864b`, `c60e6f3`, `d90827a`, `1c1f586`, `743eba9` (+ los del cierre anterior). **Sin push.**
+- Pendientes: push; Excel de Métricas en PROD (no autorizado); TIPO_REFACCION (sigue en `PENDIENTES`, ya parcheado para no reintroducir el fallo de autorización); DBADMIN trial detenido; datos de prueba en TEST (solicitudes 13, 14, 16, 17, 156/157/158 y OTMP-010/011/012/088).
+- Kits vigentes: TEST `1514` y `1543`; PROD `1535`.

@@ -863,6 +863,11 @@
 - Métricas (Metricas/MetricasMtto): reporte Excel de MTTR / MTBF / Disponibilidad técnica por línea y mes, con el rango de los filtros, una hoja por proceso + hoja Detalle, promedios simples y formato ejecutivo. SP nuevo aditivo SpPdxMTTOMetricasOEE_PorLineaMes; helper único de KPIs en LogicaMetricas. Validado en TEST contra el dashboard y publicado con kit deploy-kit_TEST_20261208_1340. NO publicado en PROD.
 - Refacciones: corrección de SpPdxMTTOActualizarSolicitudRefaccion (ORDEN_TRABAJO nulo al insertar en la bitácora, que bloqueaba Autorizar/Rechazar desde la OT). Reproducido y corregido en TEST_JUNIO_2026; aplicado en PTM_2022_FINAL el 08/12/2026. Solo SQL, sin DLL ni kit.
 
+2026-12-08 (continuación)
+- Reprogramación de preventivos: solo estatus Liberado (2) y En espera de refacción (3); cerradas con botón deshabilitado "Orden cerrada" y rechazo del SP (ORDEN_NO_REPROGRAMABLE). Fix del periodo de un día (OTMP-219). Fallback de P_ID_SOLICITUD por NUMERO_ORDEN. SignalR best-effort en solicitar/aceptar reprogramación y autorizar refacción.
+- Nombres en Refacciones (Usuario Solicita/Atiende): SQL aplicado y publicados en PROD con el kit deploy-kit_PROD_20261208_1535. Verificado que el Excel de Métricas no viajó.
+- Global.js: DataTables sin alert nativo (errMode 'none' + console.warn) durante la ventana de app_offline. Copiado a PROD por bandeja.
+
 ================================================================================
  FIN DEL RESUMEN
 ================================================================================

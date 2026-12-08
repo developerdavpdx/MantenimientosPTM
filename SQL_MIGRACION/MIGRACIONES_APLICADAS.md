@@ -386,7 +386,21 @@ Motivo: contienen versiones anteriores del SP de rango. La versión vigente est�
 - **PTM_2022_FINAL:** aplicado y validado por el usuario el 08/12/2026. Script en `APLICADOS/PTM_2022_FINAL/ALMACEN/`. Export de ONPREMISE actualizado en ambos esquemas.
 - **NO aplicados:** el paquete de `TIPO_REFACCION` sigue en `PENDIENTES/PTM_2022_FINAL/ALMACEN/` (se le parcheó la misma línea para no reintroducir el error cuando se active) y el de `USUARIO_ATIENDE` (va con DLL/kit). El reporte Excel de Métricas quedó **solo en TEST**.
 
-## 2026-12-08 - MÃ©tricas: SP aditivo para el reporte Excel por lÃ­nea y mes
+## 2026-12-08 - Métricas: SP aditivo para el reporte Excel por línea y mes
 
-- **TEST_JUNIO_2026:** aplicado y validado. `SpPdxMTTOMetricasOEE_PorLineaMes` devuelve bases por `(PROCESO, LINEA, ANIO, MES)` en una sola pasada; el reporte calcula MTTR/MTBF/DT con la misma fÃ³rmula del dashboard. Cuadre exacto en oct/2026: PVC todas 87.2084 %, LÃNEA 1 74.6853 %. Script en `APLICADOS/TEST_JUNIO_2026/METRICAS/`.
-- **PTM_2022_FINAL: PENDIENTE.** El script gemelo sigue en `PENDIENTES/PTM_2022_FINAL/METRICAS/`. El reporte Excel estÃ¡ publicado solo en TEST; un kit de PROD no debe arrastrarlo.
+- **TEST_JUNIO_2026:** aplicado y validado. `SpPdxMTTOMetricasOEE_PorLineaMes` devuelve bases por `(PROCESO, LINEA, ANIO, MES)` en una sola pasada; el reporte calcula MTTR/MTBF/DT con la misma fórmula del dashboard. Cuadre exacto en oct/2026: PVC todas 87.2084 %, LÍNEA 1 74.6853 %. Script en `APLICADOS/TEST_JUNIO_2026/METRICAS/`.
+- **PTM_2022_FINAL: PENDIENTE.** El script gemelo sigue en `PENDIENTES/PTM_2022_FINAL/METRICAS/`. El reporte Excel está publicado solo en TEST; un kit de PROD no debe arrastrarlo.
+
+## 2026-12-08 - Preventivos: blindaje de la reprogramación (estatus e id de solicitud)
+
+- **Regla de negocio:** solo se puede solicitar reprogramación con la OT en `Liberado (2)` o `En espera de refacción (3)`. Cerrada (4) se bloquea en el front (botón deshabilitado, tooltip "Orden cerrada") y en el SP (`SIGNAL ... ORDEN_NO_REPROGRAMABLE`). El flujo aceptar/rechazar no se valida por estatus.
+- **`SpPdxMTTOSolicitarReprogramacion`:** el `P_ID_SOLICITUD` que manda el portal solo se acepta si pertenece a la misma `NUMERO_ORDEN`; si no, se resuelve por orden (MERGE y SELECT final). Evita el falso *"No se recibieron datos de la solicitud."* con un ID desactualizado.
+- **TEST_JUNIO_2026:** aplicado y validado (OTMP-005/006 cerradas rechazadas; OTMP-088 estatus 3 permitido; fallback con id inexistente). Script en `APLICADOS/TEST_JUNIO_2026/PREVENTIVOS/`.
+- **PTM_2022_FINAL:** aplicado y validado por el usuario el 08/12/2026. Script en `APLICADOS/PTM_2022_FINAL/PREVENTIVOS/`.
+- Export de ONPREMISE actualizado en ambos esquemas. El fix del periodo de un día (OTMP-219) y el SignalR best-effort son solo código (DLL).
+
+## 2026-12-08 - Almacén: nombres de Usuario Solicita/Atiende aplicados en PTM_2022_FINAL
+
+- `SpPdxMTTOConsultaSolicitudesRefaccionesMP`: `USUARIO_ATIENDE` resuelto al almacenista que entregó (nombre vía `OHEM."pager"`, con `(+N)`), `USUARIO_ATIENDE_DETALLE` para el tooltip y `USUARIO_SOLICITA` convertido de correo a nombre.
+- **PTM_2022_FINAL:** aplicado por el usuario el 08/12/2026. Script en `APLICADOS/PTM_2022_FINAL/ALMACEN/`. Export de ONPREMISE actualizado.
+- Publicado en PROD con el kit `deploy-kit_PROD_20261208_1535.zip` (DLL + `solicitud_refacciones_refactor.js`). El Excel de Métricas **no** viajó en ese kit.
