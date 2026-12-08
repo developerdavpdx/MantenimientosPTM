@@ -1,6 +1,6 @@
 ﻿# Contexto de sesión — MantenimientosPTM
 
-**Fecha:** 07/12/2026 (última sesión: 07/12/2026, ver sección 64)  
+**Fecha:** 08/12/2026 (última sesión: 08/12/2026, ver sección 65)  
 **Repositorio:** `C:\Paradox\DEVELOPMENT\MantenimientosPTM`
 
 ---
@@ -3204,3 +3204,45 @@ En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo 
 - **Respaldo de TEST/PTM:** se evaluo sacar export nuevo para tener los SP al dia y **no es necesario**. El export de `ONPREMISE` ya esta actualizado con lo ultimo aplicado (TEST 04/12: SPs de tipo de refaccion y periodicidades; PTM 03-04/12: backorder, `ValidarSurtidoSAP` y periodicidades) y el 07/12 **no hubo cambios de BD** (solo codigo). Regla vigente: el `create.sql` se actualiza en el mismo cierre en que se aplica y valida.
 - **Push**: los commits siguen locales, sin push.
 - **Commits de la sesion**: `8033791` (codigo) y los commits `docs:` de este cierre.
+
+---
+
+## 65. Sesiones 07-08/12/2026 - Calendario (falso error y filtros) y nombres en Refacciones
+
+### A. Calendario: falso error de HANA (07/12)
+
+- **Sintoma:** el Calendario de Mantenimientos marcaba error y no mostraba eventos.
+- **Causa:** `EsErrorHana` buscaba la palabra "ERROR" en TODO el JSON; una OT con el texto *"...se baja difusor para limpieza por quemado por error de operacion..."* marcaba una respuesta valida como falla. El chequeo era del 09/11, asi que el bug estaba latente y lo disparo ese texto.
+- **Fix:** `GlobalCommands.EsErrorHana` (nuevo, comun) solo considera error:
+  - el mensaje del driver (`"Error: ..."`), o
+  - la bandera **`"ERROR": 1`** que devuelven varios SP de negocio (por ejemplo `UpdateStatusOT`).
+  El texto libre ya no influye. Los 4 controllers delegan en el: **Calendario, Equipos, Preventivos y Rutinas**.
+- **Validado en PROD:** calendario Status OK con 253 registros y 152 eventos; Equipos 217, Preventivos 52, Rutinas carga, Correctivos 71 filas; consola limpia. Commit `16c78c5`.
+
+### B. Calendario: filtros con el mes actual (07/12)
+
+- Al abrir la vista, `#FiltroFechaInicio` y `#FiltroFechaFin` se llenan con el **mes actual** (01/12/2026 - 31/12/2026) y **Limpiar** los regresa a ese periodo.
+- La carga inicial sigue trayendo el **anio completo**, para que las flechas de mes conserven los eventos (si solo se cargara el mes, al navegar se veria vacio).
+- Publicado en TEST y PROD (solo JS, por bandeja). Commit `9f1931e`.
+
+### C. Refacciones: "Usuario Solicita" y "Usuario Atiende" con nombre (08/12)
+
+- **Problema:** las solicitudes surtidas por el **vale de salida** quedaban **"Sin asignar"** en "Usuario Atiende", porque la salida solo registra `ENTREGA`/`RECIBE` en `PdxMTTOMovimientosAlmacen` y nunca actualiza `PdxMTTOMPSolicitudRefacciones.USUARIO_ATIENDE`. Ademas "Usuario Solicita" mostraba el correo.
+- **SP `SpPdxMTTOConsultaSolicitudesRefaccionesMP`** (`ALTER PROCEDURE`):
+  - `USUARIO_ATIENDE`: ultimo almacenista que **entrego** (`ENTREGA` de la SALIDA mas reciente), resuelto a **nombre** con `OHEM."pager"`; agrega **`(+N)`** si intervinieron mas.
+  - `USUARIO_ATIENDE_DETALLE`: lista `nombre (fecha)` de cada entrega, para el **tooltip**.
+  - Si la solicitud no tiene salidas, respeta el usuario capturado a mano (cambiar refaccion / no surtir / cierre), tambien convertido a nombre (correo -> `OHEM.email`).
+  - Ojo tecnico: en `OHEM` la columna es **`"pager"`** en minusculas; se resuelve con `MIN(TRIM(IFNULL(...)))` igual que `SpPdxMTTORptBackorderRefacciones`.
+  - **TEST_JUNIO_2026:** aplicado y validado. Script en `APLICADOS/TEST_JUNIO_2026/ALMACEN/20261208_SOLICITUDES_USUARIO_ATIENDE_TEST_JUNIO_2026.sql`; export de `ONPREMISE` actualizado.
+  - **PTM_2022_FINAL: PENDIENTE.** Falta aplicar `PENDIENTES/PTM_2022_FINAL/ALMACEN/20261208_SOLICITUDES_USUARIO_ATIENDE_PTM_2022_FINAL.sql` y publicar el kit.
+- **Codigo:**
+  - `AccesoDatosAlmacen.cs`: `SolicitudRefaccionLIST.UsuarioAtiendeDetalle` (`JsonProperty("USUARIO_ATIENDE_DETALLE")`).
+  - `solicitud_refacciones_refactor.js`: "Usuario Atiende" con tooltip del detalle; "Usuario Solicita" muestra el **nombre** y deja el **correo en el tooltip**.
+- **Validado en TEST:** OTMP-015 -> `AMADOR CAMARILLO RODRIGUEZ`, tooltip `AMADOR CAMARILLO RODRIGUEZ (20/10 17:38)`; OTMC-003 (no surtir) -> `CARLOS LUNA`; sin atender sigue "Sin asignar"; el Detalle de Solicitud ya muestra nombres.
+- **Pendiente en PROD:** aplicar el SQL de PTM, publicar `deploy-kit_PROD_20261208_1013.zip`, validar **OTMC-280** (el caso reportado) y actualizar el export de `ONPREMISE` de PTM.
+
+### D. Otros
+
+- **Baja de equipos (consulta):** el estado final es **`ESTATUS = 2` (Inactivo)** con `FECHA_BAJA` (lo hace `SpPdxMTTOActualizaEstatusEquipo`). Catalogo `PdxMTTOEstatusEquipos`: 1 Activo, 2 Inactivo, 3 En Pausa, 4 En Proceso De Baja (el 4 no lo escribe ningun SP). Si se hace directo en BD, actualizar tambien `FECHA_BAJA`/`FECHA_ULT_MOD` con hora de Mexico; la solicitud de baja con PDF no se crea.
+- **DBADMIN:** sigue sin recuperarse. El cockpit responde y ya no muestra "temporarily offline", pero la instancia `MANTENIMIENTOS` esta **Stopped** y el arranque se rechaza (reference ID `c924b1df2ef44b49b904`). Sin accion.
+- **Pendientes:** push (commits locales), fase 2 del aviso previo por SignalR, datos de prueba en TEST, plan de pruebas de regresion (quedo pendiente de ubicar documento).

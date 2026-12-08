@@ -106,6 +106,7 @@ Cuando el usuario diga **"Actualiza el contexto por favor"** (o "cierra la sesi�
   - **Al descomprimir el kit:** borrar primero la carpeta destino (`C:\backup\kit_TEST` / `kit_PROD`) o usar una limpia. Si se descomprime encima, Windows puede conservar archivos viejos y el despliegue publicaría versiones anteriores (pasó el 07/12/2026 y revirtió TEST). Verificar los timestamps del ZIP antes de entregarlo.
   - El kit de PROD/TEST **nunca** incluye `Web.config`; cada ambiente conserva el suyo.
 - **Resolución de SPs:** las clases `MantenimientosPTM/Models/AccesoDatos/AccesoDatos*.cs` exponen propiedades `GC*` que interpolan `AppSettings["Database"]` + nombre del SP; se ejecutan con `GlobalCommands.ExecuteProcedureHanaAuto` (`Models/GlobalCommands.cs`). Las reglas de negocio intermedias están en `Models/LogicaNegocio/Logica*.cs`.
+- **Detección de errores de SP:** usar **`GlobalCommands.EsErrorHana`**, que solo marca error cuando el driver devuelve `"Error: ..."` o cuando el JSON trae la bandera **`"ERROR": 1`** (varios SP de negocio la usan). **Nunca** buscar la palabra "ERROR" en todo el texto: un comentario de una OT con "error" marcaba respuestas válidas como falla (rompió el Calendario el 07/12/2026). Aplica a Calendario, Equipos, Preventivos y Rutinas.
 
 ### Vistas legacy / código muerto conocidas
 > **No son la ruta viva.** Se listan para no rastrear por ellas.
@@ -144,6 +145,12 @@ Cuando el usuario diga **"Actualiza el contexto por favor"** (o "cierra la sesi�
 - Si el equipo tiene **varias periodicidades activas**, la solicitada se considera **nueva**: se muestra la plantilla (y el aviso *"No se encontró rutina asignada…"*) para que la capturen; **no** se presta la de otra periodicidad.
 - Guardar desde el modal crea/actualiza el archivo de la periodicidad seleccionada; desde ese momento es independiente de las demás.
 - Requiere `SpPdxMTTOConsultarPeriodicidadesXEquipo` con el parámetro `P_INCLUIR_INACTIVAS`.
+
+### Calendario de mantenimientos
+
+- Al abrir la vista, los filtros de fecha se llenan con el **mes actual** (`#FiltroFechaInicio` / `#FiltroFechaFin`) y **Limpiar** los regresa a ese periodo.
+- La carga inicial trae el **año completo**, para que las flechas de mes (anterior/siguiente) conserven los eventos; si solo se cargara el mes, al navegar se vería vacío.
+- Si un mantenimiento no aparece, revisar primero el filtro de fechas y luego que el SP no haya caído en un falso error (ver *Detección de errores de SP*).
 
 ### Mantenimientos Preventivos
 - **Generar Órdenes** crea la OT directamente en **Liberado (2)**; **no** existe un paso manual de liberación.
@@ -230,6 +237,8 @@ Cuando el usuario diga **"Actualiza el contexto por favor"** (o "cierra la sesi�
 
 ### Almacén
 - Las refacciones solicitadas desde una OT se consultan en **Almacén → Solicitud de Refacciones**, no dentro de la OT.
+- **Nombres, no correos:** en la lista, "Usuario Solicita" muestra el **nombre** del empleado (el correo queda en el *tooltip*) y "Usuario Atiende" muestra al **almacenista que entregó** (el último de las salidas, resuelto de `ENTREGA` + `OHEM."pager"`, con `(+N)` y el detalle por entrega en el *tooltip*). Antes salía el correo y, cuando la solicitud se surtía por el vale, "Sin asignar".
+- **Baja de equipos:** el estado final es **`ESTATUS = 2` (Inactivo)** en `PdxMTTOGestionEquipos` con `FECHA_BAJA` (`SpPdxMTTOActualizaEstatusEquipo`). Catálogo: 1 Activo, 2 Inactivo, 3 En Pausa, 4 En Proceso De Baja (el 4 no lo escribe ningún SP).
 - El modal **"Cambiar Refacción"** (`#solicitarRefAlmModal`) es una acción **por fila** (`.btn-change-ref`): necesita registros cargados y se deshabilita si la refacción ya se surtió parcialmente.
 - **Salidas de mercancía — centros de costeo:** el guardado se **bloquea si falta alguna de las 4 dimensiones** (Departamento/Proceso/Gastos/Cedis); SAP rechaza el documento si viaja una vacía. El Departamento se preselecciona con el del **solicitante** (`SpPdxMTTOGetDepSucursal` por email; join `OUDP.Name = OPRC.PrcName`, hoy solo coinciden MANTENIMIENTO/HERRAMENTAL/CALIDAD — 20 de 23 departamentos resuelven NULL). Si el solicitante no tiene centro, el select arranca vacío con "— Elija el centro de costos —" y se elige a mano. Los dropdowns solo ofrecen centros **activos** (`SpPdxMTTOGetCostCenters` filtra `Active='Y'`). Proceso ('PPVC') y Gastos ('GIF') siguen preseleccionados fijos y Cedis por planta del conectado ('CCOR'/'PLANTA2') hasta que negocio defina el mapeo.
 - La búsqueda de artículos del módulo de refacciones incluye **REFACCIONES (104) + INSUMOS (102)**.
