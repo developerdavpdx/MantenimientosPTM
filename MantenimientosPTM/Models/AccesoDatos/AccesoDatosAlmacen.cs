@@ -506,6 +506,10 @@ namespace MantenimientosPTM
             [JsonProperty("USUARIO_ATIENDE")]
             public string UsuarioAtiende { get; set; }
 
+            /// <summary>Detalle de las entregas (nombre + fecha) para el tooltip de la columna.</summary>
+            [JsonProperty("USUARIO_ATIENDE_DETALLE")]
+            public string UsuarioAtiendeDetalle { get; set; }
+
             [JsonProperty("NUMERO_EMPLEADO")]
             public string NumeroEmpleado { get; set; }
 

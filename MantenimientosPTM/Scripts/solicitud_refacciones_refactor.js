@@ -3569,17 +3569,38 @@ class SolicitudManager {
             // Columna 11: Usuario Solicita
             {
                 data: "UsuarioSolicita",
-                render: (data) => data
-                    ? `<span class="badge btn-ptm-mid badge-custom"><i class="bi bi-person-circle me-1"></i>${data}</span>`
-                    : '<em class="text-muted"><i class="bi bi-person-x me-1"></i>N/A</em>'
+                render: (data, type, row) => {
+                    const nombre = (row && row.NombreEmpleado) ? String(row.NombreEmpleado).trim() : '';
+                    const correo = data ? String(data).trim() : '';
+
+                    if (!nombre && !correo) {
+                        return '<em class="text-muted"><i class="bi bi-person-x me-1"></i>N/A</em>';
+                    }
+
+                    // Se muestra el nombre; el correo queda en el tooltip.
+                    const titulo = (nombre && correo)
+                        ? ` title="${correo.replace(/"/g, '&quot;')}"`
+                        : '';
+                    const texto = nombre || correo;
+
+                    return `<span class="badge btn-ptm-mid badge-custom"${titulo}><i class="bi bi-person-circle me-1"></i>${texto}</span>`;
+                }
             },
 
             // Columna 12: Usuario Atiende
             {
                 data: "UsuarioAtiende",
-                render: (data) => data
-                    ? `<span class="badge btn-ptm-primary badge-custom"><i class="bi bi-person-check me-1"></i>${data}</span>`
-                    : '<em class="text-muted"><i class="bi bi-person-dash me-1"></i>Sin asignar</em>'
+                render: (data, type, row) => {
+                    if (!data) {
+                        return '<em class="text-muted"><i class="bi bi-person-dash me-1"></i>Sin asignar</em>';
+                    }
+                    // El SP manda el detalle de las entregas (nombre + fecha) para el tooltip.
+                    const detalle = (row && row.UsuarioAtiendeDetalle)
+                        ? String(row.UsuarioAtiendeDetalle).replace(/"/g, '&quot;')
+                        : '';
+                    const titulo = detalle ? ` title="${detalle}"` : '';
+                    return `<span class="badge btn-ptm-primary badge-custom"${titulo}><i class="bi bi-person-check me-1"></i>${data}</span>`;
+                }
             }
         ];
     }
