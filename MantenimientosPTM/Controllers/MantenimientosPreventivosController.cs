@@ -1612,8 +1612,11 @@ namespace MantenimientosPTM.Controllers
                     if (!DateTime.TryParse(datos.FechaActualFin, out fechaFin))
                         throw new Exception("Formato de fecha de fin inválido.");
 
-                    if (fechaInicio >= fechaFin)
-                        throw new Exception("La fecha de inicio no puede ser mayor o igual a la fecha de fin.");
+                    // Se valida el periodo ORIGINAL y se permite inicio = fin:
+                    // hay MP con periodo de un solo dia (OTMP-219, 01/12-01/12);
+                    // antes se rechazaban con "inicio no puede ser mayor o igual al fin".
+                    if (fechaInicio > fechaFin)
+                        throw new Exception("La fecha de inicio no puede ser mayor a la fecha de fin.");
 
                     // ── Fechas de reprogramación (solo si NO es siguiente mes) ───────
                     DateTime fechaRepInicio = DateTime.MinValue;
