@@ -315,6 +315,157 @@ namespace MantenimientosPTM.Controllers
         }
 
         // ========================================
+        // REPORTE EXCEL — MTTR / MTBF / DISPONIBILIDAD TÉCNICA POR LÍNEA Y MES
+        // ========================================
+        /// <summary>
+        /// Devuelve las bases + KPIs por (proceso, línea, mes) del periodo filtrado.
+        /// ADITIVO: no toca los 4 SP del dashboard ni sus números.
+        ///
+        /// Filtros: FiltroFechaInicio / FiltroFechaFin (si faltan, mes actual),
+        /// FiltroPlanta (planta del usuario), FiltroProceso (PVC / PEAD_LISO /
+        /// PEAD_CORR / INY / TODOS / vacío), FiltroClasificacion.
+        /// El filtro de LÍNEA se ignora a propósito: el reporte siempre desglosa
+        /// todas las líneas del proceso.
+        ///
+        /// Se hace 1 llamada al SP por proceso (máx. 3), no una por línea y mes:
+        /// cada llamada abre su propia conexión HANA.
+        /// </summary>
+        [HttpGet]
+        public JsonResult GetMetricasOEE_PorLinea(
+            DateTime? FiltroFechaInicio,
+            DateTime? FiltroFechaFin,
+            string FiltroPlanta,
+            string FiltroProceso,
+            string FiltroClasificacion)
+        {
+            try
+            {
+                DateTime dtFechaInicio, dtFechaFin;
+
+                if (FiltroFechaInicio == null || FiltroFechaFin == null)
+                {
+                    DateTime hoy = DateTime.Now;
+                    dtFechaInicio = new DateTime(hoy.Year, hoy.Month, 1);
+                    dtFechaFin = dtFechaInicio.AddMonths(1).AddDays(-1);
+                }
+                else
+                {
+                    dtFechaInicio = (DateTime)FiltroFechaInicio;
+                    dtFechaFin = (DateTime)FiltroFechaFin;
+                }
+
+                int planta = 0;
+                int.TryParse(FiltroPlanta, out planta);
+                if (planta == 0) planta = 1;
+
+                var procesos = ProcesosDelReporte(FiltroProceso, planta);
+                var filas = new List<MetricasOEEPorLineaDto>();
+
+                foreach (var p in procesos)
+                {
+                    var parcial = Logic.ObtenerMetricasPorLinea(
+                        dtFechaInicio,
+                        dtFechaFin,
+                        planta,
+                        p.Clave,
+                        string.IsNullOrEmpty(FiltroClasificacion) ? null : FiltroClasificacion);
+
+                    if (parcial != null) filas.AddRange(parcial);
+                }
+
+                var payload = new
+                {
+                    Planta = planta,
+                    FechaInicio = dtFechaInicio.ToString("yyyy-MM-dd"),
+                    FechaFin = dtFechaFin.ToString("yyyy-MM-dd"),
+                    Clasificacion = string.IsNullOrEmpty(FiltroClasificacion) ? null : FiltroClasificacion,
+                    Procesos = procesos,
+                    Filas = filas
+                };
+
+                return Json(new GlobalCommands.JsonResponseMtto
+                {
+                    Status = "OK",
+                    Message = filas.Count > 0
+                        ? "Métricas por línea obtenidas correctamente."
+                        : "No se encontraron bitácoras en el periodo seleccionado.",
+                    Data = JsonConvert.SerializeObject(payload)
+                }, JsonRequestBehavior.AllowGet);
+            }
+            catch (Exception ex)
+            {
+                // Mensaje corto: si el SP no está aplicado en el esquema activo el
+                // driver devuelve "invalid procedure name". Avisar de forma clara
+                // (el reporte por línea y mes es aditivo y requiere su script).
+                var mensaje = ex.Message ?? "Error al obtener las métricas por línea.";
+                var tecnico = mensaje;
+
+                if (mensaje.IndexOf("procedure", StringComparison.OrdinalIgnoreCase) >= 0
+                    || mensaje.IndexOf("SpPdxMTTOMetricasOEE_PorLineaMes", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    mensaje = "El reporte por línea y mes requiere el SP SpPdxMTTOMetricasOEE_PorLineaMes, "
+                            + "que aún no está aplicado en el esquema activo. "
+                            + "Script: SQL_MIGRACION/PENDIENTES/<esquema>/METRICAS/20261208_METRICAS_OEE_POR_LINEA_MES_<esquema>.sql";
+                }
+
+                return Json(new GlobalCommands.JsonResponseMtto
+                {
+                    Status = "ERROR",
+                    Message = mensaje,
+                    Data = tecnico
+                });
+            }
+        }
+
+        private class ProcesoReporte
+        {
+            public string Clave { get; set; }
+            public string Nombre { get; set; }
+            public int Orden { get; set; }
+        }
+
+        /// <summary>
+        /// Catálogo de procesos del reporte por planta y normalización del filtro.
+        /// Planta 1: PVC, PEAD Liso, Corrugado.  Planta 2: PVC, Inyección.
+        /// Acepta también los IDs del combo (#FiltroProceso) por si llegan sin mapear.
+        /// </summary>
+        private List<ProcesoReporte> ProcesosDelReporte(string filtroProceso, int planta)
+        {
+            var todos = planta == 2
+                ? new List<ProcesoReporte>
+                {
+                    new ProcesoReporte { Clave = "PVC", Nombre = "PVC",         Orden = 1 },
+                    new ProcesoReporte { Clave = "INY", Nombre = "Inyección",   Orden = 2 }
+                }
+                : new List<ProcesoReporte>
+                {
+                    new ProcesoReporte { Clave = "PVC",       Nombre = "PVC",        Orden = 1 },
+                    new ProcesoReporte { Clave = "PEAD_LISO", Nombre = "PEAD Liso",  Orden = 2 },
+                    new ProcesoReporte { Clave = "PEAD_CORR", Nombre = "Corrugado",  Orden = 3 }
+                };
+
+            var clave = (filtroProceso ?? string.Empty).Trim().ToUpperInvariant();
+
+            // IDs del combo (mapaProcesosP1 / mapaProcesosP2 del JS)
+            if (clave == "1" || clave == "14") clave = "PVC";
+            else if (clave == "7") clave = "PEAD_CORR";
+            else if (clave == "9") clave = "PEAD_LISO";
+            else if (clave == "15") clave = "INY";
+
+            // Alias / textos del combo
+            if (clave == "PEAD CORRUGADO" || clave == "CORRUGADO" || clave == "PEAD_CORRUGADO") clave = "PEAD_CORR";
+            else if (clave == "PEAD LISO" || clave == "LISO" || clave == "LAMINA" || clave == "LÁMINA") clave = "PEAD_LISO";
+            else if (clave == "INYECCION" || clave == "INYECCIÓN" || clave == "INY") clave = "INY";
+
+            // Vacío o TODOS -> todos los de la planta
+            if (string.IsNullOrEmpty(clave) || clave == "TODOS" || clave == "NONE")
+                return todos;
+
+            var encontrado = todos.FirstOrDefault(x => x.Clave == clave);
+            return encontrado != null ? new List<ProcesoReporte> { encontrado } : todos;
+        }
+
+        // ========================================
         // 🔥 HELPER — evita repetir el if/else en los 3
         // ========================================
         private GlobalCommands.JsonResponseMtto BuildResponse(string jsonResult)

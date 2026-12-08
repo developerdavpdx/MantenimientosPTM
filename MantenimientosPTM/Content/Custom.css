@@ -207,6 +207,37 @@ input[type="month"].filtro-input::-webkit-calendar-picker-indicator {
 }
 
 
+/* Botón Exportar Excel (reporte por línea y mes de Métricas) */
+.btn-filtro-excel {
+    background: linear-gradient(135deg, #1e9e5a 0%, #146c43 100%) !important;
+    border: none !important;
+    border-radius: 8px !important;
+    color: #fff !important;
+    font-family: 'DM Sans', sans-serif !important;
+    font-weight: 600 !important;
+    font-size: 0.82rem !important;
+    padding: 0.45rem 1.1rem !important;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.25s ease !important;
+    box-shadow: 0 2px 8px rgba(30, 158, 90, 0.35) !important;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+    .btn-filtro-excel:hover {
+        transform: translateY(-2px) !important;
+        box-shadow: 0 6px 16px rgba(30, 158, 90, 0.45) !important;
+    }
+
+    .btn-filtro-excel:disabled {
+        opacity: 0.75;
+        cursor: wait;
+        transform: none !important;
+    }
+
 /* Botón Limpiar */
 .btn-filtro-limpiar {
     background: #f1f5f9 !important;
