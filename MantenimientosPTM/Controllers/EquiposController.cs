@@ -25,8 +25,7 @@ namespace MantenimientosPTM.Controllers
         /// </summary>
         private static bool EsErrorHana(string jsonResult)
         {
-            return !string.IsNullOrEmpty(jsonResult) &&
-                   jsonResult.IndexOf("ERROR", StringComparison.OrdinalIgnoreCase) >= 0;
+            return GlobalCommands.EsErrorHana(jsonResult);
         }
 
         private static bool EsDuplicadoHana(string jsonResult)

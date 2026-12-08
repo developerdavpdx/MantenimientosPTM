@@ -45,6 +45,64 @@ namespace MantenimientosPTM
                 || valor.Equals("TRUE", StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>
+        /// Indica si la respuesta de un SP representa un error. Antes cada controlador
+        /// buscaba la palabra "ERROR" en TODO el texto, y un comentario de una orden
+        /// ("...por error de operacion...") marcaba una respuesta valida como falla
+        /// (rompio el Calendario en diciembre 2026).
+        /// Ahora solo se considera error:
+        ///   - cuando el driver entrega "Error: ..." (falla de ejecucion), o
+        ///   - cuando el JSON trae la bandera "ERROR" en 1 (error de negocio de varios SP).
+        /// El texto libre de los registros ya no influye.
+        /// </summary>
+        public static bool EsErrorHana(string jsonResult)
+        {
+            if (string.IsNullOrWhiteSpace(jsonResult)) return false;
+
+            var texto = jsonResult.TrimStart('\uFEFF', ' ', '\r', '\n', '\t');
+
+            var esJson = texto.StartsWith("[", StringComparison.Ordinal)
+                      || texto.StartsWith("{", StringComparison.Ordinal);
+
+            if (!esJson)
+            {
+                // Mensaje del driver ("Error: ..."); cualquier otro texto no se marca.
+                return texto.StartsWith("Error", StringComparison.OrdinalIgnoreCase);
+            }
+
+            try
+            {
+                var token = Newtonsoft.Json.Linq.JToken.Parse(texto);
+                var filas = token as Newtonsoft.Json.Linq.JArray;
+                if (filas != null)
+                {
+                    foreach (var fila in filas)
+                    {
+                        if (TieneBanderaError(fila)) return true;
+                    }
+                    return false;
+                }
+                return TieneBanderaError(token);
+            }
+            catch
+            {
+                // Si no se puede interpretar, se conserva el criterio anterior.
+                return texto.IndexOf("ERROR", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+        }
+
+        private static bool TieneBanderaError(Newtonsoft.Json.Linq.JToken fila)
+        {
+            var obj = fila as Newtonsoft.Json.Linq.JObject;
+            if (obj == null) return false;
+
+            var bandera = obj["ERROR"] ?? obj["error"];
+            if (bandera == null) return false;
+
+            try { return bandera.Value<int>() != 0; }
+            catch { return false; }
+        }
+
         public class HanaProcedureResult
         {
             public string JsonResult { get; set; } = string.Empty; // Datos devueltos por SELECT
