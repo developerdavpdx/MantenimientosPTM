@@ -376,3 +376,17 @@ Motivo: contienen versiones anteriores del SP de rango. La versión vigente est�
 - **Código:** `RutinasController.ResolverRutaRutina` con orden: (1) periodicidad solicitada, (2) `Rutina_<equipo>`, (3) **respaldo desde una periodicidad inactiva** del equipo (solo si el equipo quedó con una sola periodicidad activa, es decir, hubo reemplazo), (4) plantilla Default. Si el equipo tiene **varias periodicidades activas**, la solicitada se considera nueva y se muestra la plantilla para que la capturen. Se usa en `Default` y `ObtenerRutinaCompleta`; las imágenes siguen la rutina mostrada; `ObtenerPeriodicidadesEquipo` sigue devolviendo solo activas; incluye reintento de compatibilidad si el SP aún no tiene el parámetro.
 - **Publicado y validado:** TEST (`:8081`) y PROD (`:8083`) con el kit `20261204_1500`. En portal: 426 mensual muestra 17 actividades; 421 mensual muestra 25; sin aviso de plantilla default.
 - **Scripts aplicados:** `APLICADOS/TEST_JUNIO_2026/EQUIPOS/20261204_PERIODICIDADES_INCLUIR_INACTIVAS_TEST_JUNIO_2026.sql` y `APLICADOS/PTM_2022_FINAL/EQUIPOS/20261204_PERIODICIDADES_INCLUIR_INACTIVAS_PTM_2022_FINAL.sql`.
+
+## 2026-12-08 - Autorizar refacción: ORDEN_TRABAJO nulo al registrar la bitácora
+
+- **Síntoma (PROD):** al autorizar una refacción desde la OT (caso OTMP-263) aparecía `Error al autorizar la refacción.` y la solicitud quedaba sin autorizar.
+- **Causa:** `SpPdxMTTOActualizarSolicitudRefaccion` inserta en `PdxMTTOBitacoraSolicitudesRefacciones` con `ORDEN_TRABAJO = IFNULL(:P_ORDENTRABAJO, :V_OT)`. El controller manda `P_ORDENTRABAJO = NULL` y `V_OT` se asigna **después** del INSERT, así que llegaba NULL a una columna NOT NULL.
+- **FIX:** resolver la OT desde la propia solicitud dentro del INSERT: `IFNULL(:P_ORDENTRABAJO, (SELECT MAX("ORDEN_TRABAJO") FROM "PdxMTTOMPSolicitudRefacciones" WHERE "ID_SOLICITUD" = :P_IDSOLICITUD))`.
+- **TEST_JUNIO_2026:** aplicado y validado. Antes: `Status ERROR` / `Data ""`. Después: `Status OK`, `ESTATUS_OT = LIBERADA`, botón "Autorizada" y fila `AUTORIZA` en bitácora (ID 46, solicitud 157, OTMP-010). Script en `APLICADOS/TEST_JUNIO_2026/ALMACEN/`. El script temporal de reproducción se movió a `OBSOLETO/`.
+- **PTM_2022_FINAL:** aplicado y validado por el usuario el 08/12/2026. Script en `APLICADOS/PTM_2022_FINAL/ALMACEN/`. Export de ONPREMISE actualizado en ambos esquemas.
+- **NO aplicados:** el paquete de `TIPO_REFACCION` sigue en `PENDIENTES/PTM_2022_FINAL/ALMACEN/` (se le parcheó la misma línea para no reintroducir el error cuando se active) y el de `USUARIO_ATIENDE` (va con DLL/kit). El reporte Excel de Métricas quedó **solo en TEST**.
+
+## 2026-12-08 - MÃ©tricas: SP aditivo para el reporte Excel por lÃ­nea y mes
+
+- **TEST_JUNIO_2026:** aplicado y validado. `SpPdxMTTOMetricasOEE_PorLineaMes` devuelve bases por `(PROCESO, LINEA, ANIO, MES)` en una sola pasada; el reporte calcula MTTR/MTBF/DT con la misma fÃ³rmula del dashboard. Cuadre exacto en oct/2026: PVC todas 87.2084 %, LÃNEA 1 74.6853 %. Script en `APLICADOS/TEST_JUNIO_2026/METRICAS/`.
+- **PTM_2022_FINAL: PENDIENTE.** El script gemelo sigue en `PENDIENTES/PTM_2022_FINAL/METRICAS/`. El reporte Excel estÃ¡ publicado solo en TEST; un kit de PROD no debe arrastrarlo.

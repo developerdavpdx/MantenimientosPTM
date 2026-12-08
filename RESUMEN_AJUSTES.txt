@@ -859,6 +859,10 @@
      al local), ?v=639307065844169879 y con el fix de limpieza de avisos.
      Commits: 5359bea (3 ajustes), 4de9c9a (docs), 1ed89d8 (fuga de alerta).
 
+2026-12-08
+- Métricas (Metricas/MetricasMtto): reporte Excel de MTTR / MTBF / Disponibilidad técnica por línea y mes, con el rango de los filtros, una hoja por proceso + hoja Detalle, promedios simples y formato ejecutivo. SP nuevo aditivo SpPdxMTTOMetricasOEE_PorLineaMes; helper único de KPIs en LogicaMetricas. Validado en TEST contra el dashboard y publicado con kit deploy-kit_TEST_20261208_1340. NO publicado en PROD.
+- Refacciones: corrección de SpPdxMTTOActualizarSolicitudRefaccion (ORDEN_TRABAJO nulo al insertar en la bitácora, que bloqueaba Autorizar/Rechazar desde la OT). Reproducido y corregido en TEST_JUNIO_2026; aplicado en PTM_2022_FINAL el 08/12/2026. Solo SQL, sin DLL ni kit.
+
 ================================================================================
  FIN DEL RESUMEN
 ================================================================================

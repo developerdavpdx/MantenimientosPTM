@@ -3246,3 +3246,26 @@ En **Almacen -> Solicitud de Refacciones** un reporte exportable a Excel con lo 
 - **Baja de equipos (consulta):** el estado final es **`ESTATUS = 2` (Inactivo)** con `FECHA_BAJA` (lo hace `SpPdxMTTOActualizaEstatusEquipo`). Catalogo `PdxMTTOEstatusEquipos`: 1 Activo, 2 Inactivo, 3 En Pausa, 4 En Proceso De Baja (el 4 no lo escribe ningun SP). Si se hace directo en BD, actualizar tambien `FECHA_BAJA`/`FECHA_ULT_MOD` con hora de Mexico; la solicitud de baja con PDF no se crea.
 - **DBADMIN:** sigue sin recuperarse. El cockpit responde y ya no muestra "temporarily offline", pero la instancia `MANTENIMIENTOS` esta **Stopped** y el arranque se rechaza (reference ID `c924b1df2ef44b49b904`). Sin accion.
 - **Pendientes:** push (commits locales), fase 2 del aviso previo por SignalR, datos de prueba en TEST, plan de pruebas de regresion (quedo pendiente de ubicar documento).
+---
+
+## 66. Sesión 08/12/2026 - Reporte Excel de Métricas y fix de autorización de refacciones
+
+### A. Reporte Excel en Métricas (solo TEST)
+- Botón **Exportar Excel** en `MetricasMtto`: MTTR / MTBF / **Disponibilidad técnica (DT)** por línea y mes, con el rango de los filtros de pantalla. Una hoja por proceso (P1: PVC / PEAD Liso / Corrugado · P2: PVC / Inyección) + hoja Detalle con D/R/C/OEE y bases de auditoría.
+- Reglas: filtro de **Línea se ignora** (con leyenda); clasificación y proceso sí aplican; sin fallas → MTTR 0 / MTBF = T. disponible / DT 100; celda vacía sin bitácora; fila **PROMEDIOS = promedio simple** de líneas con datos.
+- SP nuevo **aditivo** `SpPdxMTTOMetricasOEE_PorLineaMes` (1 llamada por proceso, ~150 ms); los 4 SP del dashboard no se tocaron. `LogicaMetricas.CalcularKpis` es la fórmula única compartida.
+- Gate: paridad exacta contra el dashboard en oct/2026 (P1 PVC 87.2084 %, LÍNEA 1 74.6853 %; P2 PVC e INY también). Sept/2026 no existe en TEST; por eso se validó contra el dashboard en un mes con datos.
+- QA en navegador: descarga, spinner, sin recarga, 4 hojas, orden natural, filtro ignorado, consola limpia. Se corrigió el autofiltro del Detalle (`A4:O49` en vez de `A4:O4`) y se verificó en el archivo descargado.
+- Publicado: `dist\deploy-kit_TEST_20261208_1340.zip` (solo TEST). **PROD no lo recibió.**
+
+### B. Error al autorizar refacciones (PROD) - causado por la migración de bitácora del 02/12, NO por el change de Métricas
+- Síntoma en `:8083`: OTMP-263, refacción `4400000242`, toast `Error al autorizar la refacción.` y solicitud sin autorizar.
+- Causa: `SpPdxMTTOActualizarSolicitudRefaccion` inserta en `PdxMTTOBitacoraSolicitudesRefacciones` con `ORDEN_TRABAJO = IFNULL(:P_ORDENTRABAJO, :V_OT)`; el controller manda NULL y `V_OT` se asigna después del INSERT → NULL en columna NOT NULL. TEST no lo mostraba porque su SP era más viejo y no tenía ese INSERT.
+- Reproducido en TEST con el SP de PROD (solicitud 156 de OTMP-010): mismo toast y `{"Status":"ERROR","Message":"Error al autorizar la refacción.","Data":""}`. Con el fix: `Status OK`, botón "Autorizada", bitácora ID 46 `AUTORIZA` / OTMP-010, SignalR OK, consola limpia.
+- Aplicado en `PTM_2022_FINAL` por el usuario el 08/12/2026. Solo SQL, sin DLL ni kit. Scripts: `APLICADOS/TEST_JUNIO_2026/ALMACEN/20261208_AUTORIZA_REFACCION_ORDEN_TRABAJO_FIX_TEST_JUNIO_2026.sql` y `APLICADOS/PTM_2022_FINAL/ALMACEN/20261208_AUTORIZA_REFACCION_ORDEN_TRABAJO_PTM_2022_FINAL.sql`. Respaldo en `SQL_ORIGINALES/SpPdxMTTOActualizarSolicitudRefaccion_ANTES_ORDEN_TRABAJO_20261208_PTM_2022_FINAL.sql`. Repro en `OBSOLETO/`.
+- **No se aplicaron** `TIPO_REFACCION` ni `USUARIO_ATIENDE` en PROD. Al script pendiente de TIPO se le parcheó la misma línea para que no reintroduzca el error.
+
+### C. Estado / pendientes
+- Commits de Métricas y del fix siguen **locales, sin push**.
+- Falta registrar la sesión en `AGENTS.md` (ya se hicieron entradas de mapa y reglas) y correr `codegraph sync`.
+- Pendientes de siempre: push, fase 2 del aviso previo por SignalR en deploy, datos de prueba en TEST (156/157/158, OTMP-010/OTMC-010), plan de pruebas de regresión por ubicar, DBADMIN trial detenido.
