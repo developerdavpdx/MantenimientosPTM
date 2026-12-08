@@ -267,7 +267,9 @@ BEGIN
         )
         VALUES (
             :P_IDSOLICITUD,
-            IFNULL(:P_ORDENTRABAJO, :V_OT),
+            -- 2026-12-08: se resuelve la OT desde la solicitud; :V_OT aun no
+            -- tiene valor en este punto y el INSERT fallaba al autorizar.
+            IFNULL(:P_ORDENTRABAJO, (SELECT MAX("ORDEN_TRABAJO") FROM "PdxMTTOMPSolicitudRefacciones" WHERE "ID_SOLICITUD" = :P_IDSOLICITUD)),
             :V_PLANTA,
             :V_ACCION,
             :V_REF_ANT,
