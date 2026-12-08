@@ -1,4 +1,5 @@
-﻿using MantenimientosPTM.Hubs;
+﻿using log4net;
+using MantenimientosPTM.Hubs;
 using Microsoft.AspNet.SignalR;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -20,6 +21,8 @@ namespace MantenimientosPTM.Controllers
     public class MantenimientosPreventivosController : Controller
     {
         readonly LogicaMantenimientosPreventivos Logic = new LogicaMantenimientosPreventivos();
+
+        private static readonly ILog log = LogManager.GetLogger("MantenimientosPreventivos");
 
         private const int MaxEvidenciaSize = 5 * 1024 * 1024; // 5 MB
         private static readonly string[] ExtensionesImagen = { ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp" };
@@ -1547,6 +1550,26 @@ namespace MantenimientosPTM.Controllers
             }
         }
 
+        /// <summary>
+        /// Avisa a los demás roles por SignalR. Es best-effort: si el hub no
+        /// responde se registra en el log y se continúa, para que un guardado
+        /// que ya se hizo en la base de datos no se reporte como error.
+        /// </summary>
+        private void NotificarCambiosPreventivos(string rolOrigen)
+        {
+            try
+            {
+                var context = GlobalHost.ConnectionManager.GetHubContext<MantenimientoHub>();
+                string rol = string.IsNullOrEmpty(rolOrigen) ? "Desconocido" : rolOrigen;
+                context.Clients.All.actualizarTablaMantenimientosPreventivos(rol);
+                context.Clients.All.actualizarCalendarioMantenimientos();
+            }
+            catch (Exception ex)
+            {
+                log.Warn("No se pudo notificar por SignalR el cambio de mantenimientos preventivos: " + ex.Message);
+            }
+        }
+
         [HttpPost]
         public JsonResult SolicitarReprogramacion()
         {
@@ -1650,6 +1673,18 @@ namespace MantenimientosPTM.Controllers
                         hanaParameters
                     );
 
+                    // Regla 2026-12-08: el SP aborta con este token cuando la OT no
+                    // esta en Liberado (2) ni En espera de refaccion (3). Se traduce
+                    // a un mensaje entendible en lugar del error tecnico de HANA.
+                    if (resultHana.JsonResult != null &&
+                        resultHana.JsonResult.IndexOf("ORDEN_NO_REPROGRAMABLE", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        jsonResponse.Status = "NO";
+                        jsonResponse.Message = "La orden no admite reprogramación: solo se permite en estado Liberado o En espera de refacción.";
+                        jsonResponse.Data = string.Empty;
+                        return Json(jsonResponse);
+                    }
+
                     // Evaluar resultado deserializando la respuesta JSON del stored
                     if (resultHana.JsonResult != null && !string.IsNullOrEmpty(resultHana.JsonResult))
                     {
@@ -1670,11 +1705,10 @@ namespace MantenimientosPTM.Controllers
                                     jsonResponse.Message = $"Solicitud de reprogramación registrada correctamente. ID: {idSolicitud}";
                                     jsonResponse.Data = idSolicitud.ToString();
 
-                                    // Notificar cambios en tiempo real (SignalR)
-                                    string rolQueCambio = Request.Headers["X-Rol-Usuario"] ?? "Desconocido";
-                                    var context = GlobalHost.ConnectionManager.GetHubContext<MantenimientoHub>();
-                                    context.Clients.All.actualizarTablaMantenimientosPreventivos(rolQueCambio);
-                                    context.Clients.All.actualizarCalendarioMantenimientos();
+                                    // Notificar cambios en tiempo real (SignalR).
+                                    // Best-effort: si el hub falla NO debe convertir un guardado
+                                    // que ya se hizo en la base en un error para el usuario.
+                                    NotificarCambiosPreventivos(Request.Headers["X-Rol-Usuario"]);
                                 }
                                 else
                                 {
@@ -1793,9 +1827,8 @@ namespace MantenimientosPTM.Controllers
                                         : "Reprogramación rechazada correctamente.";
                                     jsonResponse.Data = string.Empty;
 
-                                    string rolQueCambio = Request.Headers["X-Rol-Usuario"] ?? "Desconocido";
-                                    var context = GlobalHost.ConnectionManager.GetHubContext<MantenimientoHub>();
-                                    context.Clients.All.actualizarTablaMantenimientosPreventivos(rolQueCambio);
+                                    // Best-effort: un fallo de SignalR no invalida el guardado.
+                                    NotificarCambiosPreventivos(Request.Headers["X-Rol-Usuario"]);
                                 }
                                 else
                                 {

@@ -1788,12 +1788,17 @@ class MantenimientoManager {
                                 const numeroOrden = row.NumeroOrden || '';
                                 const fueReprogramado = row.FueReprogramado || 'SI';
 
+                                // Solo Liberado (2) y En espera de refacción (3) pueden reprogramarse.
+                                // Una OT cerrada (4, con o sin todas las firmas) ya no se mueve.
+                                const puedeEstatus = (estatusOrden == 2 || estatusOrden == 3);
+
                                 // Validar todas las condiciones
                                 const puedeReprogramar =
                                     numeroOrden !== '' &&
-                                    fueReprogramado === 'NO';
+                                    fueReprogramado === 'NO' &&
+                                    puedeEstatus;
 
-                                if (puedeReprogramar && estatusOrden == 2) {
+                                if (puedeReprogramar) {
                                     const reprogramBtn = btn(
                                         'btn-warning',
                                         'btn-solicitar-reprogramacion',
@@ -1802,7 +1807,7 @@ class MantenimientoManager {
                                         dataAttrs
                                     );
                                     return reprogramBtn;
-                                } else if (fueReprogramado === 'SI') { //Se agrega si ya fue aceptada la reprogramacion, da oportunidad de ingresar las nuevas fechas en las que se atendera apartir de la aprobación
+                                } else if (fueReprogramado === 'SI' && puedeEstatus) { //Se agrega si ya fue aceptada la reprogramacion, da oportunidad de ingresar las nuevas fechas en las que se atendera apartir de la aprobación
                                     let razonDeshabilitado = 'Ya fue reprogramado';
 
                                     const reprogramBtn = btn(
@@ -1819,6 +1824,8 @@ class MantenimientoManager {
                                     let razonDeshabilitado = 'No disponible';
                                     if (numeroOrden === '') {
                                         razonDeshabilitado = 'Orden de trabajo sin número';
+                                    } else if (estatusOrden == 4) {
+                                        razonDeshabilitado = 'Orden cerrada';
                                     }
 
                                     return btnDisabled(

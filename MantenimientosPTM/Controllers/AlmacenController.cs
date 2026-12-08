@@ -3412,6 +3412,26 @@ namespace MantenimientosPTM.Controllers
         }
 
 
+        /// <summary>
+        /// Avisa a los demás roles por SignalR que cambió una refacción de OT.
+        /// Best-effort: si el hub no responde se registra en el log y se sigue,
+        /// para que un cambio ya guardado en la base no se reporte como error.
+        /// </summary>
+        private void NotificarCambiosRefacciones(string rolOrigen)
+        {
+            try
+            {
+                var context = GlobalHost.ConnectionManager.GetHubContext<MantenimientoHub>();
+                string rol = string.IsNullOrEmpty(rolOrigen) ? "Desconocido" : rolOrigen;
+                context.Clients.All.actualizarTablaMantenimientosPreventivos(rol);
+                context.Clients.All.actualizarTablaMantenimientosCorrectivos(rol);
+            }
+            catch (Exception ex)
+            {
+                log.Warn("No se pudo notificar por SignalR el cambio de refacciones de OT: " + ex.Message);
+            }
+        }
+
         [HttpPost]
         public JsonResult AutorizarRefaccion(int idSolicitud, bool aceptadaMantenimiento)
         {
@@ -3442,11 +3462,9 @@ namespace MantenimientosPTM.Controllers
                     return Json(jsonResponse);
                 }
 
-                //NOTIFICAR EN LA WEB SOBRE ACTUALIZACIONES (SIGNAL R)
-                string rolQueCambio = Request.Headers["X-Rol-Usuario"] ?? "Desconocido";
-                var context = GlobalHost.ConnectionManager.GetHubContext<MantenimientoHub>();
-                context.Clients.All.actualizarTablaMantenimientosPreventivos(rolQueCambio);
-                context.Clients.All.actualizarTablaMantenimientosCorrectivos(rolQueCambio);
+                // Notificar en tiempo real (SignalR). Best-effort: si el hub falla
+                // NO debe convertir una autorizacion que ya se grabo en error.
+                NotificarCambiosRefacciones(Request.Headers["X-Rol-Usuario"]);
 
                 jsonResponse.Status = "OK";
                 jsonResponse.Message = aceptadaMantenimiento
