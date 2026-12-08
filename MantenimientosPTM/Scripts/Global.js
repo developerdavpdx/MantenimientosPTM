@@ -5367,6 +5367,19 @@ $(document).ready(function () {
     // Vigilante de publicaciones (app_offline): avisa sin recargar la vista.
     DeployWatcher.inicializar();
 
+    // DataTables: que no muestre su alert() nativo cuando un AJAX falla.
+    // Durante un despliegue el sitio responde app_offline.htm y el usuario
+    // veia "DataTables warning: Ajax error" en lugar del aviso amable de
+    // DeployWatcher. Los errores reales quedan en consola.
+    if ($.fn.dataTable && $.fn.dataTable.ext) {
+        $.fn.dataTable.ext.errMode = 'none';
+    }
+    $(document).off('xhr.dt.global').on('xhr.dt.global', function (e, settings, json, xhr) {
+        if (xhr && xhr.status >= 400) {
+            console.warn('[DataTables] Error de Ajax en la tabla', settings && settings.sTableId, xhr.status, xhr.statusText);
+        }
+    });
+
     // Cerrar sesión
     $('#btnCerrarSesion').on('click', function (e) {
         e.preventDefault();
