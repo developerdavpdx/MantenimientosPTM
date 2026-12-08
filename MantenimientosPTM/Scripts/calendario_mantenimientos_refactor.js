@@ -390,8 +390,23 @@ class CalendarManager {
 
         this.calendar.render();
 
+        // El calendario abre en el mes actual: que los filtros lo reflejen.
+        this.ponerPeriodoMesActual();
+
         // ✅ Cargar los eventos reales desde HANA
         this.cargarEventosReales();
+    }
+
+    // Pinta en los filtros de fecha el periodo del mes actual (formato yyyy-MM-dd,
+    // que es el que esperan los <input type="date"> y el endpoint).
+    ponerPeriodoMesActual() {
+        const hoy = new Date();
+        const primero = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+        const ultimo = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0);
+        const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+        $('#FiltroFechaInicio').val(iso(primero));
+        $('#FiltroFechaFin').val(iso(ultimo));
     }
 
     // ✅ Función para obtener mantenimientos completados del SP
@@ -628,11 +643,12 @@ class CalendarManager {
         $('#FiltroTipoMantenimiento').val('');
         $('#FiltroArea').val('');
         $('#FiltroLineaProduccion').val('');
-        $('#FiltroFechaInicio').val('');
-        $('#FiltroFechaFin').val('');
         $('#FiltroOrdenTrabajo').val('');
         $('#FiltroClasificacion').val('');
         $('#FiltroNombreEquipo').val('');
+
+        // Las fechas vuelven al periodo del mes actual (el calendario abre en ese mes).
+        this.ponerPeriodoMesActual();
 
         // Recargar eventos del año actual
         this.cargarEventosReales();
